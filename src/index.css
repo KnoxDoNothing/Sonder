@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@theme {
+  --color-cream: #FBF6EF;
+  --color-blush: #F3C9CF;
+  --color-gold: #C9A66B;
+  --color-warm: #8C8279;
+  --color-brown: #4A3228;
+}
+html, body, #root { min-height: 100%; }
+body {
+  background: #FBF6EF; color: #4A3228;
+  font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+button { touch-action: manipulation; }
