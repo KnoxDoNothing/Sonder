@@ -1,6 +1,6 @@
 import type { Difficulty, SceneId, ShotType, StyleId, CameraPosition, BodyDirection } from '@/types/content';
 
-export type TargetSource = 'library' | 'library-fallback' | 'ai-generated';
+export type TargetSource = 'library' | 'library-fallback' | 'ai-generated' | 'user-imported';
 export type ImageGenerationStatus = 'generating' | 'ready' | 'failed';
 
 export type TargetFailure =
@@ -9,6 +9,8 @@ export type TargetFailure =
   | 'network'
   | 'busy'
   | 'daily-cap'
+  | 'quota'          // the AI service's own (free) allowance is used up
+  | 'not-generated'  // looked only on this device (library, own photo, saved copy): nothing there yet, nothing was requested
   | 'refused'
   | 'timeout'
   | 'unavailable'

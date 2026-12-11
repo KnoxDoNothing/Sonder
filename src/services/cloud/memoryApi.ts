@@ -85,7 +85,7 @@ export class MemoryCloudApi implements CloudApi {
   async invoke(path: string, opts: InvokeOptions = {}) {
     this.calls.push(`invoke:${path}`);
     this.maybeFail('invoke');
-    await this.ensureIdentity();
+    if (!opts.anonymous) await this.ensureIdentity();
     const h = this.functions.get(path);
     if (!h) throw new FunctionHttpError(404, 'not_found');
     return h(opts);

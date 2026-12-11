@@ -3,7 +3,7 @@ import type { Preview } from '@/hooks/useAiCompare';
 import type { AiProviderName, LiveCompareResult, ResultCompareResult, Verdict } from '@/types/ai';
 
 /** The consent step: shows exactly the two pictures that will be sent, and what happens to them. */
-export function AiConfirmDialog({ preview, busy, kind, onConfirm, onCancel }: { preview: Preview; busy: boolean; kind: 'live' | 'result'; onConfirm: () => void; onCancel: () => void }) {
+export function AiConfirmDialog({ preview, busy, kind, note, onConfirm, onCancel }: { preview: Preview; busy: boolean; kind: 'live' | 'result'; note?: string | null; onConfirm: () => void; onCancel: () => void }) {
   return (
     <Dialog
       title="送出這兩張圖給 AI 分析？"
@@ -20,7 +20,7 @@ export function AiConfirmDialog({ preview, busy, kind, onConfirm, onCancel }: { 
       </div>
       <ul className="mt-4 list-disc space-y-1.5 pl-5">
         <li>只送出上面這兩張（已縮小，不含位置等資訊），只這一次。App 不會持續上傳影片。</li>
-        <li>圖片經我們的伺服器轉送給 OpenAI 分析。我們不儲存圖片；OpenAI 可能依其政策暫時保留。</li>
+        <li data-testid="ai-provider-note">{note ?? '圖片經我們的伺服器轉送給 AI 供應商分析。我們不儲存圖片；供應商可能依其政策暫時保留。'}</li>
         <li>按「同意」會同時開啟「允許 AI 分析」，之後可在「隱私設定」關閉。每次送出前都會再確認。</li>
       </ul>
     </Dialog>

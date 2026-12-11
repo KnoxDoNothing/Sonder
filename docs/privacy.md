@@ -1,6 +1,14 @@
 # Privacy
 
-## Phase 4 (current): AI
+## Phase 5 additions (current)
+- **Two kinds of AI traffic, two providers.** *Vision* receives the person's pictures (only after the confirm dialog shows the exact picture): OpenAI or Gemini, whichever the server operator configured. *Picture drawing* receives only text built from pose codes: Cloudflare Workers AI (free), or Gemini (paid) or OpenAI. The server reports which one is active (`GET /ai/status`) and the confirm dialog and the sample-photos page show it in the server's own words.
+- **Gemini free tier:** Google's terms say content sent through the free tier may be used to improve its products and reviewed by humans. The dialog says so when the server runs Gemini free. Do not use it for photos you would not want read. Paid Gemini and OpenAI API are described differently by their providers; check their current terms.
+- **Environment analysis** (`/environment`): one shrunk JPEG (no EXIF) of the place, sent only after the confirm dialog; the result is kept in memory only and is gone on reload; the photo itself is not stored on the device or the server by the app.
+- **Sample photos you import** stay on the device (IndexedDB `userTargets`), are re-encoded as JPEG with metadata removed, and are never uploaded. They are used as the target for that one task. Delete them in Settings ("刪除我匯入的範例照片") or with "清除所有本機資料".
+- **"Copy prompt" flow:** the text you copy is built from the same pose codes; nothing is sent by the app. You paste it into Gemini or ChatGPT yourself, under your own account. **The app never asks for or sees your Google, Gemini or ChatGPT login.**
+- **Pose model download:** only when you press the button. The phone fetches Google's public file from `storage.googleapis.com` (Google sees your network address), stores it in IndexedDB, and later uses only the stored copy. No video frame is ever uploaded by the on-device checks (pose, brightness, auto-shutter).
+
+## Phase 4: AI
 Three separate consents, all **off by default**: AI analysis (sending pictures), target-photo generation (sending only codes), cloud backup.
 
 - **Target photos (`consentTargetGeneration`)**: sends scene, style and pose *codes* to our `ai` function, which asks OpenAI to draw a reference picture. No photo of the user is sent. It creates an anonymous identity (the function needs a signed-in caller). The generated pictures are generic and shared between users.
@@ -28,4 +36,4 @@ No network calls carry user data. No account. Settings, preferences and the curr
 The browser may evict site data under storage pressure or inactivity; Settings offers a persistence request and the UI recommends saving keepers to the Photos app via the share sheet.
 
 ## Not built
-AI Beauty Studio (retouching) does not exist; nothing is sent for it.
+AI Beauty Studio (retouching) does not exist; nothing is sent for it. Single-photo scoring and best-of-group picking are not built either.

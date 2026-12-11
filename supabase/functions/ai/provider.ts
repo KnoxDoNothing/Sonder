@@ -38,11 +38,21 @@ export interface GeneratedImage {
   mime: 'image/jpeg' | 'image/png' | 'image/webp';
 }
 
+export type ProviderName = 'openai' | 'gemini' | 'cloudflare' | 'mock';
+
 export interface AiProvider {
-  /** "openai" for the real service, "mock" for the clearly-labelled test double. Reported to the client. */
-  readonly name: 'openai' | 'mock';
+  /** Who answers vision questions. "mock" is the clearly-labelled test double / demo mode. Reported to the client. */
+  readonly name: ProviderName;
   readonly visionModel: string;
   readonly imageModel: string | null;
+  /** False when only image generation is configured: the vision routes then answer "not configured". Undefined = enabled. */
+  readonly visionEnabled?: boolean;
+  /** Who draws reference pictures, when that is a different service from the vision one. */
+  readonly imageProviderName?: ProviderName;
+  /** Plain-language statement of what the vision provider does with a photo; shown in the confirm dialog. */
+  readonly visionNote?: string;
+  /** Same for image generation (which only ever receives attribute-derived text). */
+  readonly imageNote?: string;
   vision(call: VisionCall): Promise<unknown>;
   /** Null when this provider cannot generate images (the mock never fakes a photo). */
   generateImage: ((call: ImageCall) => Promise<GeneratedImage>) | null;
@@ -56,7 +66,7 @@ export interface OpenAiOptions {
   fetch?: typeof fetch;
 }
 
-function b64ToBytes(b64: string): Uint8Array {
+export function b64ToBytes(b64: string): Uint8Array {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -95,6 +105,7 @@ export function createOpenAiProvider(opts: OpenAiOptions): AiProvider {
     name: 'openai',
     visionModel,
     imageModel,
+    visionNote: '圖片會送到 OpenAI API 處理（依 OpenAI 的 API 條款）。我們的伺服器不儲存、不記錄圖片。',
 
     async vision(call) {
       const content: unknown[] = [{ type: 'text', text: call.user }];

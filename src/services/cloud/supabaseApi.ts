@@ -149,7 +149,7 @@ export function createSupabaseApi(config = readCloudConfig()): CloudApi {
     async invoke(path: string, opts: InvokeOptions = {}) {
       try {
         const sb = await client();
-        await api.ensureIdentity();
+        if (!opts.anonymous) await api.ensureIdentity();
         const res = await sb.functions.invoke(path, {
           method: opts.method ?? 'POST',
           ...(opts.body !== undefined ? { body: opts.body as Record<string, unknown> } : {}),

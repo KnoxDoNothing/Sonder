@@ -83,9 +83,39 @@ describe('auth, routing, configuration', () => {
   });
   it('reports which provider is active, so a mock is never mistaken for the real service', async () => {
     const r = await setup().call('GET', '/status');
-    expect(await r.json()).toEqual({ provider: 'mock', vision: true, imageGeneration: false });
+    expect(await r.json()).toEqual({ provider: 'mock', vision: true, imageGeneration: false, imageProvider: 'none', visionNote: null, imageNote: null });
     const none = await setup({}, null).call('GET', '/status');
-    expect(await none.json()).toEqual({ provider: 'none', vision: false, imageGeneration: false });
+    expect(await none.json()).toEqual({ provider: 'none', vision: false, imageGeneration: false, imageProvider: 'none', visionNote: null, imageNote: null });
+  });
+  it('status is public and data-free: it needs no sign-in, so asking never creates an identity', async () => {
+    const { call, deps } = setup();
+    const authenticate = vi.fn(deps.authenticate);
+    const s2 = setup({ authenticate });
+    const r = await s2.call('GET', '/status', undefined, {});
+    expect(r.status).toBe(200);
+    expect(authenticate).not.toHaveBeenCalled();
+    void call;
+  });
+  it('status names the vision and the image provider separately and carries their data-use notes', async () => {
+    const p = { ...createMockProvider([liveOut()]), name: 'gemini' as const, imageProviderName: 'cloudflare' as const, visionNote: 'V note', imageNote: 'I note', generateImage: async () => ({ bytes: new Uint8Array(10), mime: 'image/jpeg' as const }) };
+    const r = await setup({}, p).call('GET', '/status', undefined, {});
+    expect(await r.json()).toEqual({ provider: 'gemini', vision: true, imageGeneration: true, imageProvider: 'cloudflare', visionNote: 'V note', imageNote: 'I note' });
+  });
+  it('an image-only server (e.g. Cloudflare alone) refuses vision routes but still draws reference photos', async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, ...new Array(6000).fill(1)]);
+    const p: AiProvider = { name: 'cloudflare', visionModel: 'none', visionEnabled: false, imageProviderName: 'cloudflare', imageModel: 'flux', vision: async () => { throw new Error('must not be called'); }, generateImage: async () => ({ bytes: jpeg, mime: 'image/jpeg' }) };
+    const { call } = setup({}, p);
+    expect((await (await call('GET', '/status')).json())).toMatchObject({ provider: 'none', vision: false, imageGeneration: true, imageProvider: 'cloudflare' });
+    expect((await call('POST', '/compare', liveBody())).status).toBe(503);
+    expect((await call('POST', '/environment/analyze', { image: img() })).status).toBe(503);
+    expect((await call('POST', '/target', { attrs: ATTRS })).status).toBe(200);
+  });
+  it('a used-up free allowance is reported as "quota", not as a generic failure', async () => {
+    const p: AiProvider = { ...createMockProvider([liveOut()]), generateImage: async () => { throw new AiProviderError('quota', false, 429); } };
+    const { call } = setup({}, p);
+    const r = await call('POST', '/target', { attrs: ATTRS });
+    expect(r.status).toBe(429);
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe('ai_quota');
   });
   it('says "not configured" instead of faking an answer when there is no provider', async () => {
     const r = await setup({}, null).call('POST', '/compare', liveBody());

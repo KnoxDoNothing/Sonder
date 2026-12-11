@@ -10,4 +10,6 @@ anonymous_users = 30   # per hour per IP
 verify_jwt = true
 
 [functions.ai]
-verify_jwt = true
+# false on purpose: the new-style publishable key is not a JWT, so the gateway check would reject the public GET /ai/status.
+# The handler authenticates every other route itself (it calls auth.getUser on the bearer token) and answers 401 without one.
+verify_jwt = false

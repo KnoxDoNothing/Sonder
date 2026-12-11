@@ -174,7 +174,7 @@ const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 export function createAiHandler(deps: AiDeps) {
   const sleep = deps.sleep ?? defaultSleep;
   const visionLimiter = createRateLimiter(deps.limits?.visionPerMin ?? 12, 60_000);
-  const targetLimiter = createRateLimiter(deps.limits?.targetPerHour ?? 12, 3_600_000);
+  const targetLimiter = createRateLimiter(deps.limits?.targetPerHour ?? 40, 3_600_000);
   const dailyCap = deps.limits?.targetDaily ?? 150;
 
   return async function handle(req: Request): Promise<Response> {
@@ -183,13 +183,24 @@ export function createAiHandler(deps: AiDeps) {
     const route = new URL(req.url).pathname.replace(/\/+$/, '').replace(/^.*?\/ai(?=\/|$)/, '') || '/';
     const done = (outcome: string, attempts?: number) => deps.log?.({ route, outcome, ms: deps.now() - started, attempts, provider: deps.provider?.name });
 
+    // Public on purpose: it says only WHICH services are configured (so the consent dialog can describe where a photo would go).
+    // It carries no user data, so it must not require, or create, an identity.
+    if (req.method === 'GET' && route === '/status') {
+      const pr = deps.provider;
+      return json(200, {
+        provider: pr?.visionEnabled === false ? 'none' : pr?.name ?? 'none',
+        vision: !!pr && pr.visionEnabled !== false,
+        imageGeneration: !!(pr?.generateImage && deps.targets),
+        imageProvider: pr?.generateImage && deps.targets ? pr.imageProviderName ?? pr.name : 'none',
+        visionNote: pr && pr.visionEnabled !== false ? pr.visionNote ?? null : null,
+        imageNote: pr?.generateImage && deps.targets ? pr.imageNote ?? null : null,
+      });
+    }
+
     const auth = await deps.authenticate(req.headers.get('authorization')).catch(() => null);
     if (!auth) return fail(401, 'unauthenticated', 'Sign-in required.');
 
     try {
-      if (req.method === 'GET' && route === '/status') {
-        return json(200, { provider: deps.provider?.name ?? 'none', vision: !!deps.provider, imageGeneration: !!(deps.provider?.generateImage && deps.targets) });
-      }
       if (req.method !== 'POST') return fail(404, 'not_found', 'Unknown route.');
       if (route !== '/environment/analyze' && route !== '/compare' && route !== '/target') return fail(404, 'not_found', 'Unknown route.');
 
@@ -197,6 +208,7 @@ export function createAiHandler(deps: AiDeps) {
       const rl = (isTarget ? targetLimiter : visionLimiter)(auth.userId, deps.now());
       if (!rl.ok) return fail(429, 'rate_limited', 'Too many requests.', { 'retry-after': String(rl.retryAfterSec) });
       if (!deps.provider) return fail(503, 'ai_not_configured', 'AI is not configured on this server.');
+      if (!isTarget && deps.provider.visionEnabled === false) return fail(503, 'ai_not_configured', 'AI is not configured on this server.');
 
       const limit = route === '/environment/analyze' ? BODY_LIMIT.environment : isTarget ? BODY_LIMIT.target : BODY_LIMIT.compare;
       const body = await readJson(req, limit);
@@ -334,6 +346,7 @@ export { STALE_CLAIM_MS };
 
 /** Provider failures are never passed through: the client learns only "unavailable", "busy", or "refused". */
 function providerToHttp(e: AiProviderError): HttpError {
+  if (e.kind === 'quota') return new HttpError(429, 'ai_quota', 'The AI service quota is used up for now.');
   if (e.kind === 'rate_limited') return new HttpError(429, 'ai_busy', 'The AI service is busy. Please try again shortly.');
   if (e.kind === 'refused') return new HttpError(422, 'ai_refused', 'The AI declined this request.');
   if (e.kind === 'timeout') return new HttpError(504, 'ai_timeout', 'The AI took too long. Please try again.');

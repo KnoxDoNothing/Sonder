@@ -24,6 +24,8 @@ export function PhotoPreview() {
   const pending = useCaptureStore((s) => s.pending);
   const clear = useCaptureStore((s) => s.clear);
   const markShot = useSetupStore((s) => s.markShot);
+  const setTaskIndex = useSetupStore((s) => s.setTaskIndex);
+  const completeTask = useSetupStore((s) => s.completeTask);
   const [saved, setSaved] = useState<PhotoMeta | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -36,6 +38,9 @@ export function PhotoPreview() {
   const scene = shot?.context.sceneId ? sceneById.get(shot.context.sceneId) : undefined;
   const style = shot?.context.styleId ? styleById.get(shot.context.styleId) : undefined;
   const planned = useMemo(() => (scene && style && taskId ? planTasks(scene, style).find((p) => p.task.id === taskId) : undefined), [scene, style, taskId]);
+  const plan = useMemo(() => (scene && style ? planTasks(scene, style) : []), [scene, style]);
+  const planIndex = taskId ? plan.findIndex((p) => p.task.id === taskId) : -1;
+  const nextIndex = planIndex >= 0 && planIndex + 1 < plan.length ? planIndex + 1 : -1;
   const { task, state: targetState, ready: targetReady, imageUrl: targetUrl, retry, useApproximate } = useTargetTask(planned, scene, style);
   const compare = useAiCompare('result');
   const setTargetConsent = useSettings((s) => s.setConsentTargetGeneration);
@@ -82,6 +87,12 @@ export function PhotoPreview() {
   const sendCompare = () => {
     if (!planned || !scene || !style || !targetReady) return;
     void compare.confirm({ sceneId: scene.id, styleId: style.id, shotType: planned.task.shotType, targetIsGenerated: targetReady.source === 'ai-generated' });
+  };
+
+  /** This task's photo is saved: mark the task done and open the next one (or the plan, after the last). */
+  const nextTask = () => {
+    if (taskId) completeTask(taskId);
+    if (nextIndex >= 0) { setTaskIndex(nextIndex); navigate('/task'); } else navigate('/plan');
   };
 
   const retake = () => {
@@ -147,7 +158,10 @@ export function PhotoPreview() {
             <p className="mt-4 text-sm text-cocoa-soft">已存在這支手機裡，沒有上傳。想存到「照片」App，請按分享，再選「儲存影像」。</p>
             {note ? <p className="mt-2 text-sm text-gold-deep">{note}</p> : null}
             <div className="mt-5 space-y-3">
-              <PrimaryButton to="/camera">繼續拍</PrimaryButton>
+              {planIndex >= 0 ? (
+                <PrimaryButton onClick={nextTask}>{nextIndex >= 0 ? `下一個任務（${nextIndex + 1} / ${plan.length}）` : '完成，回到拍攝計畫'}</PrimaryButton>
+              ) : null}
+              {planIndex >= 0 ? <SecondaryButton to="/camera">這個任務再拍一張</SecondaryButton> : <PrimaryButton to="/camera">繼續拍</PrimaryButton>}
               <SecondaryButton onClick={share}>分享 / 存到照片 App</SecondaryButton>
               <SecondaryButton to="/gallery">看我的美照</SecondaryButton>
             </div>
@@ -162,7 +176,7 @@ export function PhotoPreview() {
         <p className="mt-6 text-center text-xs"><Link to="/" className="text-gold-deep">回首頁</Link></p>
       </Page>
       {(compare.stage === 'confirm' || compare.stage === 'sending') && compare.preview ? (
-        <AiConfirmDialog preview={compare.preview} kind="result" busy={compare.stage === 'sending'} onConfirm={sendCompare} onCancel={compare.cancel} />
+        <AiConfirmDialog preview={compare.preview} kind="result" note={compare.note} busy={compare.stage === 'sending'} onConfirm={sendCompare} onCancel={compare.cancel} />
       ) : null}
     </>
   );

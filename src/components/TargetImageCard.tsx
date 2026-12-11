@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { ShootingTask, TargetState } from '@/features/target/types';
 import { failureText, sourceLabel } from '@/features/target/labels';
 import { ImageViewer } from './ImageViewer';
@@ -45,7 +46,7 @@ export function TargetImageCard({ task, state, imageUrl, onRetry, onUseApproxima
     );
   }
 
-  if (state.status === 'failed') {
+  if (state.status === 'failed' && state.reason !== 'not-generated') {
     if (state.reason === 'consent') {
       return (
         <div data-testid="target-consent" className="frame rounded-3xl bg-white/70 p-5">
@@ -68,6 +69,7 @@ export function TargetImageCard({ task, state, imageUrl, onRetry, onUseApproxima
         <p className="font-display text-lg font-semibold">{t.title}</p>
         <p className="mt-1 text-sm leading-relaxed text-cocoa-soft">{t.body}</p>
         <p className="mt-2 text-xs text-stone">沒有目標照片，就不能開始這個任務的拍攝。</p>
+        <Link to="/targets" className="mt-2 block text-xs text-cocoa-soft underline">改用自己的照片：複製提示詞，到 Gemini／ChatGPT 出圖後匯入</Link>
         <div className="mt-4 space-y-2">
           <button type="button" onClick={onRetry} className="w-full rounded-full bg-cocoa px-6 py-3 font-semibold text-cream">重試</button>
           {state.fallbackAvailable ? <button type="button" onClick={onUseApproximate} className="w-full rounded-full border border-cocoa/20 bg-white/60 px-6 py-3 text-cocoa">改用近似的授權範例照</button> : null}

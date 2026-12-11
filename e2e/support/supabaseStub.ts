@@ -244,6 +244,10 @@ export interface StubAiOptions {
   failImage?: boolean;
   /** Delay (ms) before an image is returned, to observe the "preparing" state. */
   imageDelayMs?: number;
+  /** After this many successful pictures every further one fails with "quota" (a used-up free allowance). */
+  quotaAfter?: number;
+  /** Confidence the stub reports for an environment analysis. */
+  envConfidence?: number;
 }
 
 /**
@@ -256,10 +260,19 @@ export function stubAiProvider(opts: StubAiOptions = {}): AiProvider & { imageCa
     name: opts.name ?? 'openai',
     visionModel: 'stub-vision',
     imageModel: 'stub-image',
+    imageProviderName: 'cloudflare',
+    visionNote: '測試用：圖片會送到測試供應商。',
+    imageNote: '測試用：只送出姿勢代號。',
     imageCalls: 0,
     visionCalls: [] as { schemaName: string; images: number }[],
     async vision(call: { schemaName: string; images: unknown[] }) {
       p.visionCalls.push({ schemaName: call.schemaName, images: call.images.length });
+      if (call.schemaName === 'environment') {
+        return {
+          sceneGuess: 'park', lightDirection: 'back', lightQuality: 'harsh', clutter: 'busy', recommendedShotType: 'full',
+          backgroundNote: '後方有人群與招牌', suggestions: ['站在樹蔭下'], confidence: opts.envConfidence ?? 0.8,
+        };
+      }
       if (call.schemaName === 'live_compare') return { differences: [diff], summary: '再往左一點', confidence: 0.8 };
       return {
         differences: [diff], summary: '整體接近目標，人物略偏右', matchLevel: 'close', verdict: 'retouch', verdictReason: '構圖接近，亮度可再調整',
@@ -267,6 +280,7 @@ export function stubAiProvider(opts: StubAiOptions = {}): AiProvider & { imageCa
       };
     },
     generateImage: async () => {
+      if (opts.quotaAfter !== undefined && p.imageCalls >= opts.quotaAfter) throw new AiProviderError('quota', false, 429);
       p.imageCalls++;
       if (opts.imageDelayMs) await new Promise((r) => setTimeout(r, opts.imageDelayMs));
       if (opts.failImage) throw new AiProviderError('refused', false);

@@ -90,8 +90,23 @@ describe('responses', () => {
   });
   it('reads the server status', async () => {
     const { svc, on } = make();
-    on('ai/status', { provider: 'none', vision: false, imageGeneration: false });
-    expect(await svc.status()).toEqual({ provider: 'none', vision: false, imageGeneration: false });
+    const body = { provider: 'openai', vision: true, imageGeneration: true, imageProvider: 'cloudflare', visionNote: 'note v', imageNote: 'note i' };
+    on('ai/status', body);
+    expect(await svc.status()).toEqual(body);
+    on('ai/status', { provider: 'none', vision: false, imageGeneration: false, imageProvider: 'none', visionNote: null, imageNote: null });
+    expect((await svc.status()).imageProvider).toBe('none');
+  });
+  it('accepts an answer from a server that predates the notes and the separate image provider', async () => {
+    const { svc, on } = make();
+    on('ai/status', { provider: 'openai', vision: true, imageGeneration: true });
+    expect(await svc.status()).toEqual({ provider: 'openai', vision: true, imageGeneration: true, imageProvider: 'openai', visionNote: null, imageNote: null });
+    on('ai/status', { provider: 'openai', vision: true, imageGeneration: false });
+    expect((await svc.status()).imageProvider).toBe('none');
+  });
+  it('rejects a status answer with an unknown provider', async () => {
+    const { svc, on } = make();
+    on('ai/status', { provider: 'skynet', vision: true, imageGeneration: true });
+    await expect(svc.status()).rejects.toMatchObject({ kind: 'invalid-output' });
   });
 });
 

@@ -1,4 +1,4 @@
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Page, PageHeader, PrimaryButton } from '@/components/ui';
 import { useSetupStore } from '@/stores/setupStore';
 import { sceneById } from '@/data/scenes';
@@ -41,6 +41,7 @@ export function ShootingPlan() {
           })}
         </ul>
         <div className="mt-6"><PrimaryButton onClick={() => open(nextIndex)}>{confirmedTaskIds.length ? '繼續下一個任務' : '開始第一個任務'}</PrimaryButton></div>
+        <Link to="/targets" className="mt-3 block rounded-full border border-cocoa/20 bg-white/60 px-6 py-3 text-center text-sm text-cocoa">管理範例照片（一次產生、匯入自己的）</Link>
       </Page>
     </>
   );

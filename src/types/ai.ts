@@ -8,6 +8,7 @@ export type AiErrorKind =
   | 'rate'           // too many requests
   | 'busy'           // provider rate-limited or overloaded
   | 'daily-cap'      // server-side spend guard
+  | 'quota'          // the AI service's own (free) allowance is used up
   | 'refused'        // provider declined the request
   | 'timeout'
   | 'invalid-output' // model answered, but not in a usable shape
@@ -30,6 +31,7 @@ export const aiErrorText: Record<AiErrorKind, string> = {
   rate: '操作太頻繁，請稍等一下再試。',
   busy: 'AI 服務現在比較忙，請稍後再試。',
   'daily-cap': '今天的 AI 使用量已達上限，請明天再試。',
+  quota: 'AI 服務的額度暫時用完了（免費額度通常每天重置）。請明天再試，或到「範例照片」自己匯入照片。',
   refused: 'AI 拒絕處理這個請求。',
   timeout: 'AI 花太久了，請再試一次。',
   'invalid-output': 'AI 這次的回答無法使用，請再試一次。',
@@ -39,12 +41,18 @@ export const aiErrorText: Record<AiErrorKind, string> = {
 };
 
 /** Which backend answered. "mock" means fixed demo text, NOT an analysis of the photo. */
-export type AiProviderName = 'openai' | 'mock';
+export type AiProviderName = 'openai' | 'gemini' | 'cloudflare' | 'mock';
 
 export interface AiStatus {
+  /** Who answers vision questions ('none' when vision is not configured). */
   provider: AiProviderName | 'none';
   vision: boolean;
   imageGeneration: boolean;
+  /** Who draws reference pictures. */
+  imageProvider: AiProviderName | 'none';
+  /** What the vision provider does with a photo, in the server's own words (shown in the confirm dialog). */
+  visionNote: string | null;
+  imageNote: string | null;
 }
 
 export interface TargetAttrs {

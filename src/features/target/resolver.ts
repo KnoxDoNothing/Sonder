@@ -12,6 +12,14 @@ export interface CachedTarget {
   savedAt: number;
 }
 
+/** A reference photo the person supplied themselves for ONE task (e.g. made in their own Gemini or ChatGPT). Never leaves the device. */
+export interface UserTarget {
+  /** The task key: scene.style.task */
+  key: string;
+  image: TargetImage;
+  savedAt: number;
+}
+
 export interface ResolverDeps {
   library: readonly LibraryEntry[];
   /** Downloads an image. Throws on any HTTP/network failure. */
@@ -19,6 +27,8 @@ export interface ResolverDeps {
   /** Really decodes the picture. Throws if the bytes are not a displayable image. */
   decode(bytes: ArrayBuffer, mime: string): Promise<{ width: number; height: number }>;
   cache: { get(key: string): Promise<CachedTarget | undefined>; put(v: CachedTarget): Promise<void>; delete(key: string): Promise<void> };
+  /** Photos the person imported for a specific task. Optional so older callers and tests keep working. */
+  userTargets?: { get(taskKey: string): Promise<UserTarget | undefined>; delete(taskKey: string): Promise<void> };
   /** Asks the server to generate (or return the cached) reference. Throws AiError. */
   generate(attrs: TargetAttrs, signal?: AbortSignal): Promise<{ status: 'ready'; url: string } | { status: 'generating'; retryAfterSec: number }>;
   hasGenerateConsent(): boolean;
@@ -34,6 +44,10 @@ export interface ResolveInput {
   query: LibraryQuery;
   /** Skip the cloud and use only an approximate licensed photo (the user chose this after a failure). */
   fallbackOnly?: boolean;
+  /** Identifies the task (scene.style.task) for user-imported photos. */
+  taskKey?: string;
+  /** Look only on this device: never ask for consent and never contact the server. Misses end as "not-generated". */
+  localOnly?: boolean;
 }
 
 export const MIN_SIDE = 256;
@@ -53,6 +67,7 @@ const aiKindToFailure: Partial<Record<AiError['kind'], TargetFailure>> = {
   busy: 'busy',
   rate: 'busy',
   'daily-cap': 'daily-cap',
+  quota: 'quota',
   refused: 'refused',
   timeout: 'timeout',
   'invalid-output': 'unavailable',
@@ -103,6 +118,23 @@ export async function resolveTarget(deps: ResolverDeps, input: ResolveInput, sig
   }
 
   onPhase?.('library');
+
+  // The person's own photo for this task wins over everything: it is their explicit choice.
+  if (input.taskKey && deps.userTargets) {
+    const mine = await deps.userTargets.get(input.taskKey).catch(() => undefined);
+    if (mine) {
+      try {
+        const dim = await deps.decode(mine.image.bytes, mine.image.mime);
+        if (isUsableImage(dim.width, dim.height)) {
+          return { status: 'ready', source: 'user-imported', url: `user-import:${input.taskKey}`, image: { ...mine.image, ...dim }, description: '你自己匯入的照片（只存在這支手機）', approximate: false };
+        }
+      } catch {
+        /* unreadable: fall through to the other sources, and drop the broken entry */
+      }
+      await deps.userTargets.delete(input.taskKey).catch(() => {});
+    }
+  }
+
   const primary = matchLibrary(deps.library, input.query, PRIMARY_LEVELS);
   if (primary) {
     const r = await loadLibrary(primary, 'library', false);
@@ -125,6 +157,7 @@ export async function resolveTarget(deps: ResolverDeps, input: ResolveInput, sig
 
   const failed = (reason: TargetFailure): TargetFailed => ({ status: 'failed', reason, fallbackAvailable: !!fallback });
 
+  if (input.localOnly) return failed('not-generated');
   if (!deps.hasGenerateConsent()) return failed('consent');
 
   onPhase?.('cloud');

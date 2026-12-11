@@ -8,6 +8,7 @@ const CODE_TO_KIND: Record<string, AiError['kind']> = {
   rate_limited: 'rate',
   ai_busy: 'busy',
   daily_cap: 'daily-cap',
+  ai_quota: 'quota',
   ai_refused: 'refused',
   ai_timeout: 'timeout',
   ai_invalid_output: 'invalid-output',
@@ -52,10 +53,10 @@ export class AiService {
     return this.cloud.configured;
   }
 
-  private async call(path: string, body: unknown, timeoutMs: number, signal?: AbortSignal, method: 'GET' | 'POST' = 'POST') {
+  private async call(path: string, body: unknown, timeoutMs: number, signal?: AbortSignal, method: 'GET' | 'POST' = 'POST', anonymous = false) {
     if (!this.cloud.configured) throw new AiError('not-configured');
     try {
-      return await this.cloud.invoke(`ai${path}`, { method, ...(method === 'POST' ? { body } : {}), timeoutMs, signal });
+      return await this.cloud.invoke(`ai${path}`, { method, ...(method === 'POST' ? { body } : {}), timeoutMs, signal, ...(anonymous ? { anonymous: true } : {}) });
     } catch (e) {
       throw toAiError(e);
     }
@@ -67,8 +68,9 @@ export class AiService {
     return r.data;
   }
 
+  /** Public and data-free: no identity is created and no consent is needed to ask which provider is configured. */
   async status(signal?: AbortSignal): Promise<AiStatus> {
-    const r = await this.call('/status', undefined, 10_000, signal, 'GET');
+    const r = await this.call('/status', undefined, 10_000, signal, 'GET', true);
     return this.parse(statusResponse, r.data);
   }
 

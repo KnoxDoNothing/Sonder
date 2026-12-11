@@ -178,3 +178,75 @@ describe('resolveTarget', () => {
     await expect(run(m.deps)).rejects.toMatchObject({ name: 'AbortError' });
   });
 });
+
+describe('the person\'s own photo, device-only lookups and quota', () => {
+  const mine = (taskKey = 'cafe.korean.cafe-01') => ({ key: taskKey, image: { bytes: buf(), mime: 'image/jpeg', width: 800, height: 1200 }, savedAt: 1 });
+  const userStore = (initial?: ReturnType<typeof mine>) => {
+    const m = new Map(initial ? [[initial.key, initial]] : []);
+    return Object.assign({ get: vi.fn(async (k: string) => m.get(k)), delete: vi.fn(async (k: string) => void m.delete(k)) }, { m });
+  };
+
+  it('an imported photo wins over the licensed library, the saved AI copy and the server — with no consent and no network', async () => {
+    const us = userStore(mine());
+    const m = make({ library: [entry({ taskId: 'cafe-01' })], userTargets: us, hasGenerateConsent: () => false });
+    m.store.set('k1', { key: 'k1', image: { bytes: buf(), mime: 'image/jpeg', width: 1, height: 1 }, url: 'https://old', source: 'ai-generated', savedAt: 1 });
+    const r = await run(m.deps, { taskKey: 'cafe.korean.cafe-01' });
+    expect(r).toMatchObject({ status: 'ready', source: 'user-imported', approximate: false });
+    expect(m.fetchImage).not.toHaveBeenCalled();
+    expect(m.generate).not.toHaveBeenCalled();
+  });
+  it('is looked up by TASK, so a photo imported for another task is never used', async () => {
+    const us = userStore(mine('cafe.korean.cafe-02'));
+    const m = make({ userTargets: us, hasGenerateConsent: () => false });
+    expect(await run(m.deps, { taskKey: 'cafe.korean.cafe-01' })).toMatchObject({ status: 'failed', reason: 'consent' });
+    expect(us.get).toHaveBeenCalledWith('cafe.korean.cafe-01');
+  });
+  it('without a task key the import is simply not consulted', async () => {
+    const us = userStore(mine());
+    const m = make({ userTargets: us, hasGenerateConsent: () => false });
+    expect(await run(m.deps)).toMatchObject({ status: 'failed', reason: 'consent' });
+    expect(us.get).not.toHaveBeenCalled();
+  });
+  it('an unusable or unreadable import is dropped and the next source is tried', async () => {
+    const us = userStore(mine());
+    const m = make({ userTargets: us, library: [entry({ taskId: 'cafe-01' })] }, { dim: { width: 100, height: 100 } });
+    // the import decodes to 100x100 (too small) and so does the library file: nothing is "ready"
+    const r = await run(m.deps, { taskKey: 'cafe.korean.cafe-01' });
+    expect(r.status).not.toBe('ready');
+    expect(us.delete).toHaveBeenCalledWith('cafe.korean.cafe-01');
+    expect(us.m.size).toBe(0);
+
+    const us2 = userStore(mine());
+    const m2 = make({ userTargets: us2 });
+    m2.decode.mockRejectedValueOnce(new Error('corrupt'));
+    const r2 = await run(m2.deps, { taskKey: 'cafe.korean.cafe-01' });
+    expect(r2.status).toBe('ready'); // fell through to generation
+    expect(r2).toMatchObject({ source: 'ai-generated' });
+    expect(us2.delete).toHaveBeenCalled();
+  });
+  it('a storage error while reading the import does not break the lookup', async () => {
+    const us = { get: vi.fn(async () => { throw new Error('idb'); }), delete: vi.fn(async () => {}) };
+    const m = make({ userTargets: us });
+    expect(await run(m.deps, { taskKey: 'cafe.korean.cafe-01' })).toMatchObject({ status: 'ready', source: 'ai-generated' });
+  });
+
+  it('localOnly never asks for consent and never contacts the server; a miss is "not-generated"', async () => {
+    const m = make({ hasGenerateConsent: () => true });
+    expect(await run(m.deps, { localOnly: true })).toEqual({ status: 'failed', reason: 'not-generated', fallbackAvailable: false });
+    expect(m.generate).not.toHaveBeenCalled();
+    expect(m.fetchImage).not.toHaveBeenCalled();
+  });
+  it('localOnly still finds the library photo, the saved AI copy and the import', async () => {
+    const lib = make({ library: [entry({ taskId: 'cafe-01' })] });
+    expect(await run(lib.deps, { localOnly: true })).toMatchObject({ status: 'ready', source: 'library' });
+    const cached = make();
+    cached.store.set('k1', { key: 'k1', image: { bytes: buf(), mime: 'image/jpeg', width: 1, height: 1 }, url: 'https://old', source: 'ai-generated', savedAt: 1 });
+    expect(await run(cached.deps, { localOnly: true })).toMatchObject({ status: 'ready', source: 'ai-generated' });
+    expect(cached.generate).not.toHaveBeenCalled();
+  });
+
+  it('a used-up AI allowance is its own reason (not "unavailable")', async () => {
+    const m = make({ generate: vi.fn(async () => { throw new AiError('quota'); }) });
+    expect(await run(m.deps)).toEqual({ status: 'failed', reason: 'quota', fallbackAvailable: false });
+  });
+});

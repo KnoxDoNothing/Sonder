@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-const ROUTES = ['/', '/guide', '/scenes', '/styles', '/environment', '/task', '/beauty', '/camera', '/composition', '/preview', '/gallery', '/analysis', '/compare', '/share', '/profile', '/settings', '/privacy'];
+const ROUTES = ['/', '/guide', '/scenes', '/styles', '/environment', '/task', '/targets', '/beauty', '/camera', '/composition', '/preview', '/gallery', '/analysis', '/compare', '/share', '/profile', '/settings', '/privacy'];
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('wifeshot-settings', JSON.stringify({ state: { introSeen: true, consentAiUpload: false, consentCloudBackup: false }, version: 0 })));
@@ -69,14 +69,14 @@ test('pose library filters and opens details', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('every page renders and AI pages say they are not finished', async ({ page }) => {
+test('every page renders, and the pages that are not built yet say so', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   for (const r of ROUTES) {
     await page.goto(r);
     await expect(page.locator('main')).not.toBeEmpty();
   }
-  for (const r of ['/environment', '/composition', '/analysis', '/compare']) {
+  for (const r of ['/composition', '/analysis', '/compare']) {
     await page.goto(r);
     await expect(page.getByText('這個功能還沒完成')).toBeVisible();
   }

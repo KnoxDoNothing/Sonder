@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCamera } from '@/hooks/useCamera';
 import { useGoBack } from '@/hooks/useGoBack';
@@ -8,6 +8,8 @@ import { useDeviceRoll } from '@/hooks/useDeviceRoll';
 import { useSpeaker } from '@/hooks/useSpeaker';
 import { useAiCompare } from '@/hooks/useAiCompare';
 import { captureFrame } from '@/services/camera/capture';
+import { AutoShutter } from '@/services/pose/ready';
+import { installPoseModel } from '@/services/pose/installModel';
 import { cameraErrorMessage } from '@/services/camera/errors';
 import { useCaptureStore } from '@/stores/captureStore';
 import { useSetupStore } from '@/stores/setupStore';
@@ -34,7 +36,7 @@ export function CameraStudio() {
   const { videoRef, status, error, facing, videoSize, start, stop, switchFacing } = useCamera('environment');
   const setPending = useCaptureStore((s) => s.setPending);
   const { sceneId, styleId, taskIndex } = useSetupStore();
-  const { cameraPrimed, setCameraPrimed, referenceMode, setReferenceMode, overlayOpacity, setOverlayOpacity, liveChecks, setLiveChecks, voiceHints, setVoiceHints } = useSettingsStore();
+  const { cameraPrimed, setCameraPrimed, referenceMode, setReferenceMode, overlayOpacity, setOverlayOpacity, liveChecks, setLiveChecks, voiceHints, setVoiceHints, autoShutter, setAutoShutter } = useSettingsStore();
 
   const [grid, setGrid] = useState(true);
   const [showPose, setShowPose] = useState(false);
@@ -45,6 +47,10 @@ export function CameraStudio() {
   const [hint, setHint] = useState<number | null>(null);
   const [freeMode, setFreeMode] = useState(false);
   const [viewer, setViewer] = useState(false);
+  const [modelBusy, setModelBusy] = useState(false);
+  const [modelError, setModelError] = useState<string | null>(null);
+  const autoRef = useRef(new AutoShutter());
+  const autoStarted = useRef(false);
 
   const scene = sceneId ? sceneById.get(sceneId) : undefined;
   const style = styleId ? styleById.get(styleId) : undefined;
@@ -123,7 +129,41 @@ export function CameraStudio() {
     return () => clearTimeout(id);
   }, [countdown, shoot]);
 
+  /** Downloads the pose model inside the app (only on the button press), then starts the on-device checks. */
+  const downloadModel = async () => {
+    setModelBusy(true);
+    setModelError(null);
+    const r = await installPoseModel();
+    setModelBusy(false);
+    if (r.ok) guide.reload();
+    else setModelError(r.kind === 'model-invalid' ? '下載到的檔案不是有效的模型，請稍後再試。' : '下載失敗（沒有網路，或儲存空間不足）。');
+  };
+
+  // Optional auto-shutter: when the pose has been in place for a moment, a countdown of at least 3 s starts. Losing the pose
+  // cancels that countdown. It never fires twice for the same "in place" period.
+  const stateRef = useRef({ ready: false, blocked: false, enabled: false });
+  useEffect(() => {
+    stateRef.current = { ready: guide.ready, blocked: busy || countdown !== null || aiCheck.stage !== 'idle' || !live, enabled: autoShutter && guide.status === 'ready' };
+  });
+  useEffect(() => {
+    if (!autoShutter) return;
+    const id = setInterval(() => {
+      const s = stateRef.current;
+      if (autoRef.current.shouldFire(Date.now(), s.ready, s.enabled, s.blocked)) {
+        autoStarted.current = true;
+        setCountdown(Math.max(3, timer));
+      }
+    }, 400);
+    return () => clearInterval(id);
+  }, [autoShutter, timer]);
+  useEffect(() => {
+    if (countdown === null) { autoStarted.current = false; return; }
+    if (autoStarted.current && !guide.ready) { setCountdown(null); autoStarted.current = false; }
+  }, [guide.ready, countdown]);
+  useEffect(() => { if (!autoShutter) autoRef.current.reset(); }, [autoShutter]);
+
   const onShutter = () => {
+    autoStarted.current = false;
     if (countdown !== null) return setCountdown(null);
     if (timer > 0) setCountdown(timer);
     else void shoot();
@@ -294,6 +334,16 @@ export function CameraStudio() {
                 {!liveChecks ? '即時檢查已關閉' : guide.status === 'loading' ? '載入裝置端檢查…' : guide.status === 'unavailable' ? (guide.reason === 'runtime-failed' ? '這支手機無法執行姿勢檢查' : '尚未安裝姿勢模型，即時檢查不可用（仍可用 AI 深度檢查）') : ''}
               </p>
             )}
+            {liveChecks && guide.status === 'unavailable' && guide.reason !== 'runtime-failed' ? (
+              <div data-testid="model-download" className="mt-2">
+                <button type="button" disabled={modelBusy} onClick={() => void downloadModel()} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black disabled:opacity-50">
+                  {modelBusy ? '下載中…' : '下載姿勢模型（約 6 MB，只需一次）'}
+                </button>
+                <p className="mt-1 text-[11px] text-white/60">從 Google 的官方網址下載，存在這支手機裡。下載時 Google 會看到你的網路位址；之後檢查都在手機上進行，不上傳任何畫面。</p>
+                {modelError ? <p role="alert" data-testid="model-error" className="mt-1 text-xs text-[#ffb4a8]">{modelError}</p> : null}
+              </div>
+            ) : null}
+            {guide.status === 'ready' && guide.ready ? <p data-testid="ready-cue" className="mt-1 text-sm font-semibold text-[#9be29b]">✓ 姿勢到位，可以拍了</p> : null}
             {guide.status === 'ready' ? <p className="mt-1 text-[11px] text-white/50">裝置端檢查・{guide.framingSource === 'target-photo' ? '依目標照片的構圖' : '依景別的一般標準'}・不上傳</p> : null}
           </div>
 
@@ -315,6 +365,7 @@ export function CameraStudio() {
               {aiCheck.stage === 'preparing' ? '準備中…' : aiCheck.stage === 'sending' ? '分析中…' : 'AI 深度檢查'}
             </button>
             <button type="button" aria-pressed={liveChecks} onClick={() => setLiveChecks(!liveChecks)} className={`shrink-0 rounded-full px-3 py-2 text-sm ${liveChecks ? 'bg-white/90 text-black' : 'bg-white/15'}`}>即時檢查</button>
+            <button type="button" data-testid="auto-shutter" aria-pressed={autoShutter} disabled={guide.status !== 'ready'} onClick={() => setAutoShutter(!autoShutter)} className={`shrink-0 rounded-full px-3 py-2 text-sm disabled:opacity-40 ${autoShutter ? 'bg-white/90 text-black' : 'bg-white/15'}`}>自動快門</button>
             <button type="button" aria-pressed={voiceHints} disabled={!speaker.supported} onClick={() => setVoiceHints(!voiceHints)} className={`shrink-0 rounded-full px-3 py-2 text-sm disabled:opacity-40 ${voiceHints ? 'bg-white/90 text-black' : 'bg-white/15'}`}>語音</button>
             <button type="button" aria-pressed={roll.state === 'on'} onClick={() => (roll.state === 'on' ? roll.disable() : void roll.enable())} className={`shrink-0 rounded-full px-3 py-2 text-sm ${roll.state === 'on' ? 'bg-white/90 text-black' : 'bg-white/15'}`}>
               {roll.state === 'denied' ? '水平儀（未允許）' : roll.state === 'unsupported' ? '水平儀（不支援）' : '水平儀'}
@@ -358,7 +409,7 @@ export function CameraStudio() {
 
       {viewer && targetUrl ? <ImageViewer src={targetUrl} alt="目標照片" onClose={() => setViewer(false)} /> : null}
       {(aiCheck.stage === 'confirm' || aiCheck.stage === 'sending') && aiCheck.preview ? (
-        <AiConfirmDialog preview={aiCheck.preview} kind="live" busy={aiCheck.stage === 'sending'} onConfirm={sendDeepCheck} onCancel={aiCheck.cancel} />
+        <AiConfirmDialog preview={aiCheck.preview} kind="live" note={aiCheck.note} busy={aiCheck.stage === 'sending'} onConfirm={sendDeepCheck} onCancel={aiCheck.cancel} />
       ) : null}
     </div>
   );

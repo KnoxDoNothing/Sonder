@@ -1,5 +1,5 @@
 import { db } from '@/services/storage/db';
-import type { CachedTarget, ResolverDeps } from '@/features/target/resolver';
+import type { CachedTarget, ResolverDeps, UserTarget } from '@/features/target/resolver';
 
 const MAX_BYTES = 8 * 1024 * 1024;
 
@@ -55,3 +55,21 @@ export const sleep = (ms: number, signal?: AbortSignal) =>
     const t = setTimeout(resolve, ms);
     signal?.addEventListener('abort', () => { clearTimeout(t); reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); }, { once: true });
   });
+
+/** Removes every picture the person imported for themselves. Generic AI reference copies are separate: see clearGeneratedTargets. */
+export async function clearImportedTargets(): Promise<void> {
+  await db.userTargets.clear();
+}
+/** Removes the on-device copies of generated reference photos (they can be generated or fetched again). */
+export async function clearGeneratedTargets(): Promise<void> {
+  await db.targets.clear();
+}
+
+export const userTargetStore = {
+  get: (taskKey: string) => db.userTargets.get(taskKey),
+  put: (v: UserTarget) => db.userTargets.put(v),
+  delete: (taskKey: string) => db.userTargets.delete(taskKey),
+  /** Task keys that have an imported photo (no image data is loaded). */
+  keys: () => db.userTargets.toCollection().primaryKeys(),
+  clear: () => db.userTargets.clear(),
+};

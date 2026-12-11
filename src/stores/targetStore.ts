@@ -3,7 +3,7 @@ import { libraryManifest } from '@/data/targets/manifest';
 import { resolveTarget, type ResolveInput, type ResolverDeps } from '@/features/target/resolver';
 import type { TargetState } from '@/features/target/types';
 import { ai } from '@/services/ai';
-import { decodeImage, fetchImage, sleep, targetCache } from '@/services/target/browser';
+import { decodeImage, fetchImage, sleep, targetCache, userTargetStore } from '@/services/target/browser';
 import { useSettingsStore } from '@/stores/settingsStore';
 
 export function appResolverDeps(): ResolverDeps {
@@ -12,6 +12,7 @@ export function appResolverDeps(): ResolverDeps {
     fetchImage,
     decode: decodeImage,
     cache: targetCache,
+    userTargets: userTargetStore,
     generate: (attrs, signal) => ai.generateTarget(attrs, signal),
     hasGenerateConsent: () => useSettingsStore.getState().consentTargetGeneration,
     sleep,

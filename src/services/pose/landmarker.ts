@@ -1,5 +1,6 @@
 import type { Landmark } from './geometry';
-import { PoseModelError, WASM_BASE, fetchPoseModel } from './model';
+import { PoseModelError, WASM_BASE, loadPoseModel } from './model';
+import { poseModelStore } from './modelStore';
 
 export interface VideoEngine {
   detect(video: HTMLVideoElement, timestampMs: number): Landmark[] | null;
@@ -18,7 +19,7 @@ async function runtime() {
     const tasks = await tasksP;
     filesetP ??= tasks.FilesetResolver.forVisionTasks(WASM_BASE);
     const fileset = await filesetP;
-    modelP ??= fetchPoseModel().catch((e) => {
+    modelP ??= loadPoseModel({ store: poseModelStore }).catch((e) => {
       modelP = null; // allow a later retry (e.g. the file was added)
       throw e;
     });

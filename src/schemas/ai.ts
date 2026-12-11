@@ -10,7 +10,7 @@ const diff = z.object({
   confidence: z.number(),
 });
 const base = { differences: z.array(diff), summary: z.string(), confidence: z.number(), lowConfidence: z.boolean() };
-const provider = z.enum(['openai', 'mock']);
+const provider = z.enum(['openai', 'gemini', 'cloudflare', 'mock']);
 
 export const liveResponse = z.object({ provider, mode: z.literal('live'), result: z.object(base) });
 export const resultResponse = z.object({
@@ -43,4 +43,15 @@ export const targetResponse = z.union([
   z.object({ status: z.literal('ready'), url: z.string().url(), cached: z.boolean() }),
   z.object({ status: z.literal('generating'), retryAfterSec: z.number() }),
 ]);
-export const statusResponse = z.object({ provider: z.enum(['openai', 'mock', 'none']), vision: z.boolean(), imageGeneration: z.boolean() });
+const providerName = z.enum(['openai', 'gemini', 'cloudflare', 'mock', 'none']);
+/** Tolerates a server deployed before the notes and the separate image provider existed (the app and the function are deployed separately). */
+export const statusResponse = z
+  .object({
+    provider: providerName,
+    vision: z.boolean(),
+    imageGeneration: z.boolean(),
+    imageProvider: providerName.optional(),
+    visionNote: z.string().nullable().optional(),
+    imageNote: z.string().nullable().optional(),
+  })
+  .transform((s) => ({ ...s, imageProvider: s.imageProvider ?? (s.imageGeneration ? s.provider : 'none'), visionNote: s.visionNote ?? null, imageNote: s.imageNote ?? null }));

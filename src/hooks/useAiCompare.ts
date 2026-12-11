@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ai } from '@/services/ai';
 import { downscaleToJpeg, type Downscaled } from '@/services/ai/image';
 import { toAiError } from '@/services/ai/service';
+import { loadVisionNote } from '@/services/ai/notes';
 import { aiErrorText, type AiProviderName, type CompareContext, type LiveCompareResult, type ResultCompareResult } from '@/types/ai';
 import { useSettingsStore } from '@/stores/settingsStore';
 
@@ -20,6 +21,7 @@ export function useAiCompare<M extends 'live' | 'result'>(mode: M) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [data, setData] = useState<{ provider: AiProviderName; result: R } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const prepared = useRef<Prepared | null>(null);
   const abort = useRef<AbortController | null>(null);
 
@@ -39,6 +41,7 @@ export function useAiCompare<M extends 'live' | 'result'>(mode: M) {
     setStage('preparing');
     setError(null);
     try {
+      void loadVisionNote().then(setNote);
       const [actual, target] = await Promise.all([
         downscaleToJpeg(args.actual, { maxEdge: mode === 'result' ? 1280 : 1024, maxBytes: 1_200_000, mirror: args.mirrorActual }),
         downscaleToJpeg(args.target, { maxEdge: 768, maxBytes: 700_000 }),
@@ -84,5 +87,5 @@ export function useAiCompare<M extends 'live' | 'result'>(mode: M) {
 
   const clear = useCallback(() => { setData(null); setError(null); setStage('idle'); }, []);
 
-  return { stage, preview, data, error, prepare, confirm, cancel, clear };
+  return { stage, preview, data, error, note, prepare, confirm, cancel, clear };
 }

@@ -6,6 +6,8 @@ import { ShootingSetup } from '@/pages/Setup';
 import { ShootingPlan } from '@/pages/Plan';
 import { PoseCoach } from '@/pages/PoseCoach';
 import { TaskScreen } from '@/pages/Task';
+import { TargetLibrary } from '@/pages/TargetLibrary';
+import { EnvironmentAnalysis } from '@/pages/EnvironmentAnalysis';
 import { Guide } from '@/pages/Guide';
 import { WifeProfile } from '@/pages/WifeProfile';
 import { Settings } from '@/pages/Settings';
@@ -17,7 +19,7 @@ import { PhotoDetail } from '@/pages/PhotoDetail';
 import { SocialSharing } from '@/pages/SocialSharing';
 import { BeautyStudio } from '@/pages/Beauty';
 import {
-  CompositionCheck, EnvironmentAnalysis, PhotoAnalysis, PhotoCompare,
+  CompositionCheck, PhotoAnalysis, PhotoCompare,
 } from '@/pages/Pending';
 
 export const routes = [
@@ -32,6 +34,7 @@ export const routes = [
       { path: '/environment', element: <EnvironmentAnalysis /> },
       { path: '/plan', element: <ShootingPlan /> },
       { path: '/task', element: <TaskScreen /> },
+      { path: '/targets', element: <TargetLibrary /> },
       { path: '/pose-coach', element: <PoseCoach /> },
       { path: '/camera', element: <CameraStudio /> },
       { path: '/composition', element: <CompositionCheck /> },

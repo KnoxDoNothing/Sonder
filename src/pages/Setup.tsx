@@ -37,7 +37,7 @@ export function ShootingSetup() {
         </div>
         <div className="mt-8 space-y-3">
           <PrimaryButton to="/plan">產生拍攝計畫</PrimaryButton>
-          <SecondaryButton to="/environment">環境分析（尚未開放）</SecondaryButton>
+          <SecondaryButton to="/environment">環境分析（AI 看光線與背景）</SecondaryButton>
         </div>
       </Page>
     </>

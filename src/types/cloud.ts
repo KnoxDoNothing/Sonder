@@ -85,4 +85,6 @@ export interface InvokeOptions {
   body?: unknown;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Do not create or use an anonymous identity (for public, data-free routes such as /ai/status). */
+  anonymous?: boolean;
 }

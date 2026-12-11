@@ -17,16 +17,16 @@ CORS allows any origin: authentication is a bearer token, not cookies.
 The client uploads the file straight to Storage (the Storage policy already restricts it to the user's own folder) and then calls `/cloud/backup`. Sending photos through an Edge Function would add size and memory limits and duplicate policy that Storage already enforces. The function adds what Storage cannot: verification of what was actually stored. A consequence: if an upload succeeds but registration fails, an unregistered object exists until the next backup registers it or "delete all" removes it.
 
 ## Implemented (Phase 4): Edge Function `ai`
-Source: `supabase/functions/ai/` (`handler.ts` pure and unit-tested with 47 tests; `provider.ts` the only file that knows OpenAI's wire format; `index.ts` Deno entry). Bearer JWT required. Same error shape as `cloud`. Images are JSON base64 JPEG/PNG/WebP, validated by magic bytes and size, never stored or logged. Every model answer is parsed against a strict Zod schema; out-of-range or low-confidence parts are dropped by the server (differences under 0.4 confidence dropped; overall under 0.5 → `lowConfidence` and an `unclear` verdict; free text is stripped of URLs and control characters).
+Source: `supabase/functions/ai/` (`handler.ts` pure and unit-tested; `provider.ts` the OpenAI adapter and the provider interface; `providers.ts` the Gemini and Cloudflare adapters plus provider selection (`selectProviders`); `index.ts` Deno entry). Bearer token required on every route except `GET /ai/status` (`verify_jwt = false` in `supabase/config.toml`; the handler authenticates itself). Same error shape as `cloud`. Images are JSON base64 JPEG/PNG/WebP, validated by magic bytes and size, never stored or logged. Every model answer is parsed against a strict Zod schema; out-of-range or low-confidence parts are dropped by the server (differences under 0.4 confidence dropped; overall under 0.5 → `lowConfidence` and an `unclear` verdict; free text is stripped of URLs and control characters).
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /ai/status` | `{ configured, provider }`. `provider` is `openai` or `mock` |
+| `GET /ai/status` | **Public, no auth, no data.** `{ provider, vision, imageGeneration, imageProvider, visionNote, imageNote }`. `provider` = who answers vision (`openai` / `gemini` / `mock` / `none`), `imageProvider` = who draws (`cloudflare` / `gemini` / `openai` / `mock` / `none`); the notes are the server's own words about what the provider does with data |
 | `POST /ai/environment/analyze` | One picture → scene guess, light direction/quality, clutter, suggested shot type, with confidence |
 | `POST /ai/compare` | `mode: "live"`: target + current frame → at most 2 short commands. `mode: "result"`: target + photo → up to 3 differences, `verdict` save / retouch / retake / unclear, retouch suggestions, next-shot advice |
-| `POST /ai/target` | `{ attrs }` (closed vocabulary codes only) → `{ status: "ready", url }`, `{ status: "generating" }` (client polls) or an error. Shared cache, daily cap, per-user hourly limit |
+| `POST /ai/target` | `{ attrs }` (closed vocabulary codes only) → `{ status: "ready", url }`, `{ status: "generating" }` (client polls) or an error. Shared cache, daily cap, per-user hourly limit (default 40, enough for one batch of a 10-task plan) |
 
-Errors: 400 invalid, 401, 413, 429 `rate_limited`/`daily_cap`, 502 provider failure (message is only a kind such as `timeout`, never an upstream message), 503 `ai_not_configured` / `image_generation_unavailable`.
+Errors: 400 invalid, 401, 413, 429 `rate_limited`/`daily_cap`/`ai_quota` (the provider's own free allowance is used up), 502 provider failure (message is only a kind such as `timeout`, never an upstream message), 503 `ai_not_configured` / `image_generation_unavailable`.
 
 The earlier plan for `/coach/plan` and `/coach/next` was dropped: the target-photo comparison replaces it.
 

@@ -25,10 +25,13 @@ interface SettingsState {
   liveChecks: boolean;
   /** Read the one or two most important commands aloud. */
   voiceHints: boolean;
+  /** Take the photo by itself (after a countdown) when the pose has been in place for a moment. Off unless switched on. */
+  autoShutter: boolean;
   setReferenceMode: (m: ReferenceMode) => void;
   setOverlayOpacity: (v: number) => void;
   setLiveChecks: (v: boolean) => void;
   setVoiceHints: (v: boolean) => void;
+  setAutoShutter: (v: boolean) => void;
   markIntroSeen: () => void;
   setCameraPrimed: () => void;
   dismissInstallHint: () => void;
@@ -53,10 +56,12 @@ export const useSettingsStore = create<SettingsState>()(
       overlayOpacity: 0.4,
       liveChecks: true,
       voiceHints: false,
+      autoShutter: false,
       setReferenceMode: (referenceMode) => set({ referenceMode }),
       setOverlayOpacity: (v) => set({ overlayOpacity: Math.min(0.85, Math.max(0.15, Number.isFinite(v) ? v : 0.4)) }),
       setLiveChecks: (liveChecks) => set({ liveChecks }),
       setVoiceHints: (voiceHints) => set({ voiceHints }),
+      setAutoShutter: (autoShutter) => set({ autoShutter }),
       markIntroSeen: () => set({ introSeen: true }),
       setCameraPrimed: () => set({ cameraPrimed: true }),
       dismissInstallHint: () => set({ installHintDismissed: true }),
