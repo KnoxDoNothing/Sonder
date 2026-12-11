@@ -1,0 +1,13 @@
+# Local/Cloud project settings that matter for WifeShot. Apply the equivalents in the dashboard for a hosted project.
+[auth]
+enable_anonymous_sign_ins = true
+# Anonymous sign-ins are cheap to abuse: ALSO enable CAPTCHA (Turnstile/hCaptcha) and rate limits in the dashboard.
+
+[auth.rate_limit]
+anonymous_users = 30   # per hour per IP
+
+[functions.cloud]
+verify_jwt = true
+
+[functions.ai]
+verify_jwt = true
