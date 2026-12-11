@@ -90,16 +90,16 @@ describe('responses', () => {
   });
   it('reads the server status', async () => {
     const { svc, on } = make();
-    const body = { provider: 'openai', vision: true, imageGeneration: true, imageProvider: 'cloudflare', visionNote: 'note v', imageNote: 'note i' };
+    const body = { provider: 'openai', vision: true, imageGeneration: true, imageProvider: 'cloudflare', visionNote: 'note v', imageNote: 'note i', requiresSignIn: true };
     on('ai/status', body);
     expect(await svc.status()).toEqual(body);
-    on('ai/status', { provider: 'none', vision: false, imageGeneration: false, imageProvider: 'none', visionNote: null, imageNote: null });
+    on('ai/status', { provider: 'none', vision: false, imageGeneration: false, imageProvider: 'none', visionNote: null, imageNote: null, requiresSignIn: false });
     expect((await svc.status()).imageProvider).toBe('none');
   });
   it('accepts an answer from a server that predates the notes and the separate image provider', async () => {
     const { svc, on } = make();
     on('ai/status', { provider: 'openai', vision: true, imageGeneration: true });
-    expect(await svc.status()).toEqual({ provider: 'openai', vision: true, imageGeneration: true, imageProvider: 'openai', visionNote: null, imageNote: null });
+    expect(await svc.status()).toEqual({ provider: 'openai', vision: true, imageGeneration: true, imageProvider: 'openai', visionNote: null, imageNote: null, requiresSignIn: false });
     on('ai/status', { provider: 'openai', vision: true, imageGeneration: false });
     expect((await svc.status()).imageProvider).toBe('none');
   });
@@ -111,6 +111,10 @@ describe('responses', () => {
 });
 
 describe('error mapping', () => {
+  it('a 403 sign_in_required is its own kind, not a generic auth failure', () => {
+    expect(toAiError(new FunctionHttpError(403, 'sign_in_required')).kind).toBe('sign-in');
+    expect(toAiError(new FunctionHttpError(403, 'whatever')).kind).toBe('auth');
+  });
   it.each([
     [new FunctionHttpError(503, 'ai_not_configured'), 'not-configured'],
     [new FunctionHttpError(503, 'image_generation_unavailable'), 'not-configured'],

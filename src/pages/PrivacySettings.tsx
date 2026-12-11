@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Page, PageHeader, SecondaryButton } from '@/components/ui';
 import { Dialog } from '@/components/Dialog';
+import { AccountSection } from '@/components/AccountSection';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { cloud, currentProfileBackup } from '@/services/cloud';
 import { CloudError, cloudErrorText, type CloudErrorKind } from '@/types/cloud';
@@ -113,12 +114,14 @@ export function PrivacySettings() {
           <p className="mt-1">照片存在手機的瀏覽器儲存空間，設定與偏好也一樣。沒有同意下面的選項之前，不會連線到任何雲端服務。</p>
         </div>
 
+        <AccountSection />
+
         <p className="mb-2 mt-6 text-sm text-stone">三個同意是分開的，預設都關閉。</p>
 
-        <Switch label="允許把照片送去 AI 分析" desc="只在你按下「AI 深度檢查」或「AI 比較」，並在確認畫面看過要送出的兩張圖之後，才會送出那一次。不會持續上傳影片。圖片經伺服器轉送給 OpenAI 分析，我們不儲存。" checked={s.consentAiUpload} onChange={s.setConsentAiUpload} />
+        <Switch label="允許把照片送去 AI 分析" desc="只在你按下「AI 深度檢查」或「AI 比較」，並在確認畫面看過要送出的兩張圖之後，才會送出那一次。不會持續上傳影片。圖片經伺服器轉送給 AI 供應商分析（確認畫面會寫明是哪一家與它的資料政策），我們不儲存。" checked={s.consentAiUpload} onChange={s.setConsentAiUpload} />
 
         <div className="mt-3">
-          <Switch label="允許取得目標照片（AI 生成）" desc="任務的目標照片由雲端 AI 依場景、風格、姿勢生成。只送出這些代號，不含任何照片。會建立匿名身分並連線到伺服器。" checked={s.consentTargetGeneration} onChange={s.setConsentTargetGeneration} />
+          <Switch label="允許取得目標照片（AI 生成）" desc="任務的目標照片由雲端 AI（伺服器設定的供應商，預設是免費的 Cloudflare）依場景、風格、姿勢生成。只送出這些代號，不含任何照片。會建立匿名身分並連線到伺服器。" checked={s.consentTargetGeneration} onChange={s.setConsentTargetGeneration} />
         </div>
 
         <div className="mt-3">

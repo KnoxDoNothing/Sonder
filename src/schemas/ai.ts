@@ -53,5 +53,6 @@ export const statusResponse = z
     imageProvider: providerName.optional(),
     visionNote: z.string().nullable().optional(),
     imageNote: z.string().nullable().optional(),
+    requiresSignIn: z.boolean().optional(),
   })
-  .transform((s) => ({ ...s, imageProvider: s.imageProvider ?? (s.imageGeneration ? s.provider : 'none'), visionNote: s.visionNote ?? null, imageNote: s.imageNote ?? null }));
+  .transform((s) => ({ ...s, imageProvider: s.imageProvider ?? (s.imageGeneration ? s.provider : 'none'), visionNote: s.visionNote ?? null, imageNote: s.imageNote ?? null, requiresSignIn: s.requiresSignIn ?? false }));

@@ -83,9 +83,9 @@ describe('auth, routing, configuration', () => {
   });
   it('reports which provider is active, so a mock is never mistaken for the real service', async () => {
     const r = await setup().call('GET', '/status');
-    expect(await r.json()).toEqual({ provider: 'mock', vision: true, imageGeneration: false, imageProvider: 'none', visionNote: null, imageNote: null });
+    expect(await r.json()).toEqual({ provider: 'mock', vision: true, imageGeneration: false, imageProvider: 'none', visionNote: null, imageNote: null, requiresSignIn: false });
     const none = await setup({}, null).call('GET', '/status');
-    expect(await none.json()).toEqual({ provider: 'none', vision: false, imageGeneration: false, imageProvider: 'none', visionNote: null, imageNote: null });
+    expect(await none.json()).toEqual({ provider: 'none', vision: false, imageGeneration: false, imageProvider: 'none', visionNote: null, imageNote: null, requiresSignIn: false });
   });
   it('status is public and data-free: it needs no sign-in, so asking never creates an identity', async () => {
     const { call, deps } = setup();
@@ -99,7 +99,32 @@ describe('auth, routing, configuration', () => {
   it('status names the vision and the image provider separately and carries their data-use notes', async () => {
     const p = { ...createMockProvider([liveOut()]), name: 'gemini' as const, imageProviderName: 'cloudflare' as const, visionNote: 'V note', imageNote: 'I note', generateImage: async () => ({ bytes: new Uint8Array(10), mime: 'image/jpeg' as const }) };
     const r = await setup({}, p).call('GET', '/status', undefined, {});
-    expect(await r.json()).toEqual({ provider: 'gemini', vision: true, imageGeneration: true, imageProvider: 'cloudflare', visionNote: 'V note', imageNote: 'I note' });
+    expect(await r.json()).toEqual({ provider: 'gemini', vision: true, imageGeneration: true, imageProvider: 'cloudflare', visionNote: 'V note', imageNote: 'I note', requiresSignIn: false });
+  });
+  it('with sign-in required, anonymous (guest) identities are refused on every AI route and never reach the provider', async () => {
+    const p = createMockProvider([liveOut()]);
+    const anon = setup({ requireSignedIn: true, authenticate: async (h) => (h === 'Bearer good' ? { userId: 'u1', anonymous: true } : null) }, p);
+    for (const [path, body] of [['/compare', liveBody()], ['/environment/analyze', { image: img() }], ['/target', {}]] as const) {
+      const r = await anon.call('POST', path, body);
+      expect(r.status).toBe(403);
+      expect((await r.json()).error.code).toBe('sign_in_required');
+    }
+    expect(p.calls).toHaveLength(0);
+    // an identity that does not say whether it is anonymous is treated as anonymous (fail closed)
+    const unknown = setup({ requireSignedIn: true }, p);
+    expect((await unknown.call('POST', '/compare', liveBody())).status).toBe(403);
+    expect(p.calls).toHaveLength(0);
+  });
+  it('with sign-in required, a signed-in account works; status tells the app that sign-in is needed (and stays public)', async () => {
+    const p = createMockProvider([liveOut()]);
+    const s = setup({ requireSignedIn: true, authenticate: async (h) => (h === 'Bearer good' ? { userId: 'g1', anonymous: false } : null) }, p);
+    expect((await s.call('POST', '/compare', liveBody())).status).toBe(200);
+    expect((await (await s.call('GET', '/status', undefined, {})).json()).requiresSignIn).toBe(true);
+    expect((await s.call('POST', '/compare', liveBody(), {})).status).toBe(401); // still 401 without any token
+  });
+  it('without the requirement, anonymous identities work as before', async () => {
+    const s = setup({ authenticate: async (h) => (h === 'Bearer good' ? { userId: 'u1', anonymous: true } : null) });
+    expect((await s.call('POST', '/compare', liveBody())).status).toBe(200);
   });
   it('an image-only server (e.g. Cloudflare alone) refuses vision routes but still draws reference photos', async () => {
     const jpeg = new Uint8Array([0xff, 0xd8, 0xff, ...new Array(6000).fill(1)]);

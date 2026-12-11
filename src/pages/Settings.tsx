@@ -4,6 +4,7 @@ import { Page, PageHeader, SecondaryButton } from '@/components/ui';
 import { useSetupStore } from '@/stores/setupStore';
 import { useProfileStore } from '@/stores/profileStore';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { PoseDiagnosis } from '@/components/PoseDiagnosis';
 import { clearGeneratedTargets, clearImportedTargets, userTargetStore } from '@/services/target/browser';
 import { useTargetStore } from '@/stores/targetStore';
 import { countPhotos, deleteAllPhotos, getStorageStatus, requestPersistence, type StorageStatus } from '@/services/storage/photoRepo';
@@ -18,6 +19,7 @@ const status: [string, string, boolean][] = [
   ['環境分析（AI 看光線與背景）', '已實作；需要伺服器設定看圖 AI，尚未在真實雲端驗證', true],
   ['AI 深度檢查、照片與目標比較', '已實作；需要伺服器設定看圖 AI，尚未在真實雲端驗證', true],
   ['即時姿勢與光線檢查、自動快門、語音', '已實作；需要先下載姿勢模型，尚未在實機驗證', true],
+  ['Google 登入（隱私設定 → 帳號）', '已實作；需要在 Supabase 開啟 Google 登入，尚未用真正的 Google 帳號驗證', true],
   ['單張照片評分、同組照片挑最好的', '還沒做', false],
   ['AI Beauty Studio 修圖', '還沒做（目前只有入口頁）', false],
 ];
@@ -92,6 +94,8 @@ export function Settings() {
           <SecondaryButton onClick={clearImported}>刪除我匯入的範例照片</SecondaryButton>
         </div>
         <p className="mt-2 text-xs leading-relaxed text-stone">iPhone 的 Safari 在空間不足或長期沒使用時，可能清除網站資料。重要的照片請用分享存到「照片」App。</p>
+
+        <PoseDiagnosis />
 
         <div className="mt-6 space-y-3">
           <SecondaryButton to="/privacy">隱私設定</SecondaryButton>

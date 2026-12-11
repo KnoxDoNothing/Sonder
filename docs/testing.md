@@ -45,6 +45,14 @@ Totals at the last run: `npx vitest run` 378 unit tests (includes the Edge Funct
 - **E2E (+28):** `/targets` (opens without generating even when generation is allowed; batch of 10 with decoded images and one request each; quota stops the batch and keeps what was made; single generate and cancel; no server source; prompt text, links and real clipboard copy; import → becomes the target, survives reload, removal; bad files refused; enlarge; Settings delete), `/environment` (nothing sent before confirm, one JPEG on confirm, result parts, low confidence, scene apply and task tips, unavailable server, unreadable file), camera (model download only on press, stored in IndexedDB, refused when not a model, failure messages, a later visit uses the stored copy and asks for neither the shipped file nor the network, auto-shutter off by default), next-task flow.
 - Mutants caught in the page layer: lookup without `localOnly` (needed a new test to be caught).
 
+## Automated (Phase 5b: Google sign-in, pose model on your own address, diagnosis)
+Totals at the last full run are in the README. New here:
+- **OAuth client logic (oauth.test.ts, 15):** link vs sign-in vs replace, PKCE and no auto-detection, "not enabled" mapping, return handling (single exchange, address cleaned, stray `?code=` ignored and no library load, identity-exists, denied, failed), expiry of the pending marker, account reading.
+- **`ai` sign-in gate (+3 handler tests, +1 client):** anonymous refused on every AI route, unknown anonymity treated as anonymous, signed-in works, status stays public.
+- **Pose model (model.test.ts, 71 tests in `services/pose`):** own address first, Google second, shipped file copied to the device after the first load. **Diagnosis (8):** stage-by-stage with skipped stages not guessed.
+- **E2E (+12):** account box for guests makes no request; dialog text; sign-in for a guest; in-place upgrade keeps the user id; already-linked account → warning → replace; refusal; provider not enabled; sign-out; server that requires sign-in; diagnosis with and without a model (the real MediaPipe runtime really starts with the dummy model and fails at the engine step, which is reported as such); camera download uses the app's own address first and never contacts Google when that works. The pretend Google (`oauthMode` in the stub) is a test double of Supabase's OAuth endpoints, not Google.
+- **Not tested:** any real Google or Supabase OAuth round trip; real MediaPipe inference; whether Google's model host allows cross-origin reads (it is avoided, not relied on).
+
 ## Not tested in Phase 5
 **Everything the pose model does**: the e2e model download stores a zip-shaped dummy file to test the plumbing, MediaPipe refuses it, so detection, ready cue and auto-shutter were tested only with a scripted engine, never with real MediaPipe. Real Cloudflare / Gemini / OpenAI / Supabase calls were never made; CORS of Google's model host is assumed.
 

@@ -57,17 +57,32 @@ export async function loadPoseModel(deps: { store: ModelStore; fetch?: typeof fe
   } catch {
     /* storage unavailable (private mode): fall through to the shipped file */
   }
-  return fetchPoseModel(deps.fetch, deps.url);
+  const bytes = await fetchPoseModel(deps.fetch, deps.url);
+  // Keep a copy on the device: later visits (and offline use) then never depend on the network or on how the host serves the file.
+  void deps.store.put(bytes, deps.url ?? MODEL_URL).catch(() => {});
+  return bytes;
 }
 
-/** Fetches the official model and keeps it on the device. Only called from the person's button press. */
-export async function downloadPoseModel(deps: { store: ModelStore; fetch?: typeof fetch; url?: string }): Promise<void> {
+/**
+ * Fetches the model and keeps it on the device. Only called from the person's button press.
+ * Tries the app's own address first (a deployment can serve or proxy the file there, which has no cross-origin problem at all),
+ * then Google's official address directly (needs Google to allow cross-origin reads, which its model host is expected to do).
+ */
+export async function downloadPoseModel(deps: { store: ModelStore; fetch?: typeof fetch; url?: string; sameOriginUrl?: string | null }): Promise<{ from: 'same-origin' | 'official' }> {
   const url = deps.url ?? OFFICIAL_MODEL_URL;
-  const bytes = await fetchPoseModel(deps.fetch, url);
+  const own = deps.sameOriginUrl === undefined ? MODEL_URL : deps.sameOriginUrl;
+  let bytes: Uint8Array | null = null;
+  let from: 'same-origin' | 'official' = 'same-origin';
+  if (own) bytes = await fetchPoseModel(deps.fetch, own).catch(() => null);
+  if (!bytes) {
+    from = 'official';
+    bytes = await fetchPoseModel(deps.fetch, url);
+  }
   try {
-    await deps.store.put(bytes, url);
+    await deps.store.put(bytes, from === 'official' ? url : own ?? url);
   } catch {
     // Could not keep it (storage full or blocked): it would have to be downloaded again every time, so say so.
     throw new PoseModelError('model-missing');
   }
+  return { from };
 }

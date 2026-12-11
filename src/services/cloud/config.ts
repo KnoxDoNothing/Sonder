@@ -27,3 +27,31 @@ export function hasStoredSession(): boolean {
     return false;
   }
 }
+
+/** Set just before leaving for Google, so that coming back is recognised and ordinary guests never load the cloud library. */
+export const OAUTH_PENDING_KEY = 'wifeshot-oauth-pending';
+export const oauthPending = {
+  set() { try { localStorage.setItem(OAUTH_PENDING_KEY, String(Date.now())); } catch { /* storage blocked */ } },
+  clear() { try { localStorage.removeItem(OAUTH_PENDING_KEY); } catch { /* storage blocked */ } },
+  /** A marker older than 15 minutes is a sign-in that was abandoned. */
+  isSet(now = Date.now()): boolean {
+    try {
+      const v = Number(localStorage.getItem(OAUTH_PENDING_KEY));
+      return Number.isFinite(v) && v > 0 && now - v < 15 * 60_000;
+    } catch { return false; }
+  },
+};
+
+/** Reads what Google/Supabase put in the address after redirecting back (query for PKCE, hash for errors). */
+export function readOAuthParams(href: string): { code: string | null; errorCode: string | null; error: string | null } {
+  const u = new URL(href);
+  const h = new URLSearchParams(u.hash.replace(/^#/, ''));
+  const get = (k: string) => u.searchParams.get(k) ?? h.get(k);
+  return { code: get('code'), errorCode: get('error_code'), error: get('error') };
+}
+
+export function classifyOAuthError(p: { errorCode: string | null; error: string | null }): 'identity-exists' | 'denied' | 'failed' {
+  if (p.errorCode === 'identity_already_exists') return 'identity-exists';
+  if (p.error === 'access_denied') return 'denied';
+  return 'failed';
+}

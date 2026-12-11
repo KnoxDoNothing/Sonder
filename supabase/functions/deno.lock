@@ -1,8 +1,8 @@
 {
   "version": "5",
   "specifiers": {
-    "npm:@supabase/supabase-js@2": "2.120.0",
-    "npm:zod@4": "4.6.7"
+    "npm:@supabase/supabase-js@^2.120.0": "2.120.0",
+    "npm:zod@*": "4.6.7"
   },
   "npm": {
     "@supabase/auth-js@2.120.0": {
@@ -62,8 +62,8 @@
   },
   "workspace": {
     "dependencies": [
-      "npm:@supabase/supabase-js@2",
-      "npm:zod@4"
+      "npm:@supabase/supabase-js@^2.120.0",
+      "npm:zod@*"
     ]
   }
 }

@@ -9,6 +9,7 @@ const CODE_TO_KIND: Record<string, AiError['kind']> = {
   ai_busy: 'busy',
   daily_cap: 'daily-cap',
   ai_quota: 'quota',
+  sign_in_required: 'sign-in',
   ai_refused: 'refused',
   ai_timeout: 'timeout',
   ai_invalid_output: 'invalid-output',
@@ -20,6 +21,7 @@ const CODE_TO_KIND: Record<string, AiError['kind']> = {
 export function toAiError(e: unknown): AiError {
   if (e instanceof AiError) return e;
   if (e instanceof FunctionHttpError) {
+    if (CODE_TO_KIND[e.code] === 'sign-in') return new AiError('sign-in');
     if (e.status === 401 || e.status === 403) return new AiError('auth');
     return new AiError(CODE_TO_KIND[e.code] ?? 'server');
   }

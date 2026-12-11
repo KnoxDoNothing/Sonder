@@ -44,7 +44,7 @@ function parseMultipartFile(body: Buffer, contentType: string): { data: Buffer; 
 }
 
 export class SupabaseStub {
-  users = new Map<string, { id: string }>();
+  users = new Map<string, { id: string; anonymous?: boolean; email?: string }>();
   tokens = new Map<string, string>();
   objects = new Map<string, { data: Buffer; mime: string }>();
   rows = new Map<string, PhotoRow>();
@@ -53,6 +53,12 @@ export class SupabaseStub {
   /** Set to make the next N storage uploads fail at the network level. */
   failUploads = 0;
   signups = 0;
+  /** What the pretend Google sign-in does when the browser is sent there. */
+  oauthMode: 'ok' | 'identity-exists' | 'denied' | 'not-enabled' = 'ok';
+  googleEmail = 'tester@example.com';
+  /** The stubbed `ai` function refuses anonymous identities (AI_REQUIRE_SIGN_IN=true). */
+  requireSignIn = false;
+  private oauthCodes = new Map<string, { linkUid: string | null }>();
   /** What the stubbed `ai` function uses. null = "no OPENAI_API_KEY on the server". */
   aiProvider: AiProvider | null = null;
   /** Images the stubbed image model has "generated", by storage path. */
@@ -132,8 +138,10 @@ export class SupabaseStub {
       now: () => Date.now(),
       authenticate: async (h) => {
         const uid = this.userOf(h);
-        return uid && this.users.has(uid) ? { userId: uid } : null;
+        const u = uid ? this.users.get(uid) : undefined;
+        return u ? { userId: u.id, anonymous: u.anonymous !== false } : null;
       },
+      get requireSignedIn() { return stub.requireSignIn; },
       get provider() { return stub.aiProvider; },
       targets: this.aiTargets(),
       sleep: async () => {},
@@ -152,7 +160,7 @@ export class SupabaseStub {
       if (url.pathname === '/auth/v1/signup' && req.method() === 'POST') {
         this.signups++;
         const id = randomUUID();
-        this.users.set(id, { id });
+        this.users.set(id, { id, anonymous: true });
         const exp = Math.floor(Date.now() / 1000) + 3600;
         const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, role: 'authenticated', aud: 'authenticated', is_anonymous: true, exp })}.stub-signature`;
         this.tokens.set(token, id);
@@ -163,6 +171,43 @@ export class SupabaseStub {
           expires_at: exp,
           refresh_token: `refresh-${id}`,
           user: { id, aud: 'authenticated', role: 'authenticated', is_anonymous: true, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() },
+        });
+      }
+
+      // ── Auth: pretend Google sign-in (the real one lives on Google's and Supabase's servers) ──
+      const redirectTo = url.searchParams.get('redirect_to') ?? `${HOST}/`;
+      if (url.pathname === '/auth/v1/user/identities/authorize' && req.method() === 'GET') {
+        if (this.oauthMode === 'not-enabled') return json(400, { code: 400, error_code: 'manual_linking_disabled', msg: 'Manual linking is disabled' });
+        const uid = this.userOf(req.headers()['authorization'] ?? null);
+        if (!uid) return json(401, { code: 401, error_code: 'no_authorization', msg: 'unauthorized' });
+        return json(200, { url: `${HOST}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}&link_uid=${uid}` });
+      }
+      if (url.pathname === '/auth/v1/authorize' && req.method() === 'GET') {
+        const sep = redirectTo.includes('?') ? '&' : '?';
+        let location: string;
+        if (this.oauthMode === 'denied') location = `${redirectTo}${sep}error=access_denied&error_code=access_denied&error_description=denied`;
+        else if (this.oauthMode === 'identity-exists' && url.searchParams.get('link_uid')) location = `${redirectTo}${sep}error=server_error&error_code=identity_already_exists&error_description=exists`;
+        else if (this.oauthMode === 'not-enabled') return json(400, { code: 400, error_code: 'validation_failed', msg: 'Unsupported provider: provider is not enabled' });
+        else {
+          const code = `stub-code-${this.oauthCodes.size + 1}`;
+          this.oauthCodes.set(code, { linkUid: url.searchParams.get('link_uid') });
+          location = `${redirectTo}${sep}code=${code}`;
+        }
+        return route.fulfill({ status: 302, headers: { location, ...headers } });
+      }
+      if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'pkce' && req.method() === 'POST') {
+        const { auth_code } = JSON.parse(req.postData() ?? '{}') as { auth_code?: string };
+        const entry = auth_code ? this.oauthCodes.get(auth_code) : undefined;
+        if (!entry) return json(400, { code: 400, error_code: 'bad_code_verifier', msg: 'invalid flow state' });
+        this.oauthCodes.delete(auth_code as string);
+        const id = entry.linkUid && this.users.has(entry.linkUid) ? entry.linkUid : randomUUID();
+        this.users.set(id, { id, anonymous: false, email: this.googleEmail });
+        const exp = Math.floor(Date.now() / 1000) + 3600;
+        const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, role: 'authenticated', aud: 'authenticated', is_anonymous: false, email: this.googleEmail, exp })}.stub-signature`;
+        this.tokens.set(token, id);
+        return json(200, {
+          access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: `refresh-${id}`,
+          user: { id, aud: 'authenticated', role: 'authenticated', email: this.googleEmail, is_anonymous: false, app_metadata: { provider: 'google' }, user_metadata: {}, created_at: new Date().toISOString() },
         });
       }
 

@@ -17,6 +17,7 @@ export type CloudErrorKind =
   | 'auth'           // identity missing/expired/rejected
   | 'rate'           // too many requests
   | 'quota'          // per-user photo cap
+  | 'sign-in-setup'  // Google sign-in is not switched on in the Supabase project
   | 'server';
 
 export class CloudError extends Error {
@@ -33,6 +34,7 @@ export const cloudErrorText: Record<CloudErrorKind, string> = {
   auth: '雲端身分失效了（可能清除過瀏覽器資料）。舊的雲端備份無法再從這支手機管理。',
   rate: '操作太頻繁，請稍等一下再試。',
   quota: '雲端已達照片數量上限（500 張）。',
+  'sign-in-setup': 'Google 登入還沒在伺服器端設定好（Supabase 的 Google 登入或「手動連結」沒有開）。請看 docs/cloud-setup.md 第 8 步。',
   server: '雲端暫時出了問題，請稍後再試。',
 };
 
@@ -54,6 +56,19 @@ export interface ProfileBackup {
   preferences: Record<string, unknown>;
 }
 
+/** Who the cloud thinks this device is. `anonymous` = a guest identity (no email); otherwise a signed-in (Google) account. */
+export interface AccountInfo {
+  userId: string;
+  anonymous: boolean;
+  email: string | null;
+}
+
+/** What coming back from Google's sign-in page looked like. `none` = this page load is not a sign-in return. */
+export type OAuthReturn =
+  | { status: 'none' }
+  | { status: 'signed-in'; account: AccountInfo }
+  | { status: 'error'; kind: 'identity-exists' | 'denied' | 'failed' };
+
 /** Everything the app needs from a cloud backend. Real implementation: Supabase. Test double: memoryApi. */
 export interface CloudApi {
   readonly configured: boolean;
@@ -68,6 +83,18 @@ export interface CloudApi {
   deleteAllData(): Promise<void>;
   backupProfile(profile: ProfileBackup): Promise<void>;
   usage(): Promise<{ photoCount: number; totalBytes: number }>;
+  /** The current account, without creating one or touching the network when there is no stored session. */
+  getAccount(): Promise<AccountInfo | null>;
+  /**
+   * Sends the browser to Google's sign-in page (Supabase OAuth, PKCE). An anonymous identity is UPGRADED (linked), so its
+   * cloud backups stay; with `replaceAnonymous` the guest identity is dropped and the Google account's own identity is used.
+   * In a browser this does not return normally: the page navigates away.
+   */
+  startGoogleSignIn(opts?: { replaceAnonymous?: boolean }): Promise<void>;
+  /** Call once when the page loads after Google redirected back. Does nothing (and loads nothing) unless a sign-in was started here. */
+  completeOAuthReturn(): Promise<OAuthReturn>;
+  /** Drops the local session only. Cloud data stays and is reachable again by signing in with the same Google account. */
+  signOutAccount(): Promise<void>;
   /** Calls an Edge Function as the signed-in anonymous user (creates the identity if needed). Throws FunctionHttpError / CloudError. */
   invoke(path: string, opts?: InvokeOptions): Promise<{ status: number; data: unknown }>;
 }

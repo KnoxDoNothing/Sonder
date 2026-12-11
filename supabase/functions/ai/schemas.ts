@@ -1,4 +1,5 @@
-import { z } from 'zod';
+//import { z } from 'zod';
+import { z } from "npm:zod";
 import { SCENE_IDS, SHOT_TYPES, STYLE_IDS } from './ids.ts';
 
 const b64 = z.string().min(100).max(2_200_000).regex(/^[A-Za-z0-9+/]+={0,2}$/);

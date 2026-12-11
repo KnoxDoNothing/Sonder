@@ -8,6 +8,7 @@ export type AiErrorKind =
   | 'rate'           // too many requests
   | 'busy'           // provider rate-limited or overloaded
   | 'daily-cap'      // server-side spend guard
+  | 'sign-in'        // the server only serves signed-in (Google) accounts
   | 'quota'          // the AI service's own (free) allowance is used up
   | 'refused'        // provider declined the request
   | 'timeout'
@@ -31,6 +32,7 @@ export const aiErrorText: Record<AiErrorKind, string> = {
   rate: '操作太頻繁，請稍等一下再試。',
   busy: 'AI 服務現在比較忙，請稍後再試。',
   'daily-cap': '今天的 AI 使用量已達上限，請明天再試。',
+  'sign-in': '這個伺服器要求先用 Google 帳號登入才能使用 AI。請到「設定 → 帳號」登入。',
   quota: 'AI 服務的額度暫時用完了（免費額度通常每天重置）。請明天再試，或到「範例照片」自己匯入照片。',
   refused: 'AI 拒絕處理這個請求。',
   timeout: 'AI 花太久了，請再試一次。',
@@ -53,6 +55,8 @@ export interface AiStatus {
   /** What the vision provider does with a photo, in the server's own words (shown in the confirm dialog). */
   visionNote: string | null;
   imageNote: string | null;
+  /** The server refuses anonymous (guest) identities: a Google sign-in is needed first. */
+  requiresSignIn: boolean;
 }
 
 export interface TargetAttrs {

@@ -340,6 +340,7 @@ export function CameraStudio() {
                   {modelBusy ? '下載中…' : '下載姿勢模型（約 6 MB，只需一次）'}
                 </button>
                 <p className="mt-1 text-[11px] text-white/60">從 Google 的官方網址下載，存在這支手機裡。下載時 Google 會看到你的網路位址；之後檢查都在手機上進行，不上傳任何畫面。</p>
+                <Link to="/settings" className="mt-1 inline-block text-[11px] text-white/70 underline">在設定裡診斷姿勢功能</Link>
                 {modelError ? <p role="alert" data-testid="model-error" className="mt-1 text-xs text-[#ffb4a8]">{modelError}</p> : null}
               </div>
             ) : null}

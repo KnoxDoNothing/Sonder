@@ -1,6 +1,6 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { CloudError, FunctionHttpError, type BackupInput, type CloudApi, type InvokeOptions, type ProfileBackup } from '@/types/cloud';
-import { AUTH_STORAGE_KEY, hasStoredSession, readCloudConfig } from './config';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
+import { CloudError, FunctionHttpError, type AccountInfo, type BackupInput, type OAuthReturn, type CloudApi, type InvokeOptions, type ProfileBackup } from '@/types/cloud';
+import { AUTH_STORAGE_KEY, classifyOAuthError, hasStoredSession, oauthPending, readCloudConfig, readOAuthParams } from './config';
 
 const BUCKET = 'photos';
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
@@ -35,6 +35,14 @@ export async function toCloudError(e: unknown): Promise<CloudError> {
 const isDuplicate = (e: { statusCode?: string | number; message?: string }) =>
   String(e.statusCode) === '409' || /already exists|duplicate/i.test(e.message ?? '');
 
+const toAccount = (u: User): AccountInfo => ({ userId: u.id, anonymous: u.is_anonymous === true, email: u.email ?? null });
+
+/** supabase-js errors that mean "Google sign-in is not switched on in this project", as opposed to a network or user problem. */
+function isSignInSetupError(e: unknown): boolean {
+  const x = e as { code?: string; message?: string };
+  return x?.code === 'manual_linking_disabled' || x?.code === 'provider_disabled' || /provider is not enabled|manual linking is disabled|unsupported provider/i.test(x?.message ?? '');
+}
+
 export function createSupabaseApi(config = readCloudConfig()): CloudApi {
   let clientP: Promise<SupabaseClient> | null = null;
 
@@ -43,7 +51,7 @@ export function createSupabaseApi(config = readCloudConfig()): CloudApi {
     if (!config) throw new CloudError('not-configured');
     return (clientP ??= import('@supabase/supabase-js').then((m) =>
       m.createClient(config.url, config.anonKey, {
-        auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_STORAGE_KEY, detectSessionInUrl: false },
+        auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_STORAGE_KEY, detectSessionInUrl: false, flowType: 'pkce' },
       }),
     ));
   };
@@ -56,6 +64,63 @@ export function createSupabaseApi(config = readCloudConfig()): CloudApi {
       try {
         const { data } = await (await client()).auth.getSession();
         return data.session ? { userId: data.session.user.id } : null;
+      } catch (e) {
+        throw await toCloudError(e);
+      }
+    },
+
+    async getAccount() {
+      if (!config || !hasStoredSession()) return null;
+      try {
+        const { data } = await (await client()).auth.getSession();
+        return data.session ? toAccount(data.session.user) : null;
+      } catch (e) {
+        throw await toCloudError(e);
+      }
+    },
+
+    async startGoogleSignIn(opts = {}) {
+      const redirectTo = `${window.location.origin}/privacy`;
+      try {
+        const sb = await client();
+        const { data } = await sb.auth.getSession();
+        oauthPending.set();
+        if (data.session?.user.is_anonymous && !opts.replaceAnonymous) {
+          // Upgrade the guest identity in place: same user id, so the cloud backups made so far stay reachable.
+          const { error } = await sb.auth.linkIdentity({ provider: 'google', options: { redirectTo } });
+          if (error) throw error;
+        } else {
+          if (data.session && opts.replaceAnonymous) await sb.auth.signOut({ scope: 'local' });
+          const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
+          if (error) throw error;
+        }
+      } catch (e) {
+        oauthPending.clear();
+        if (isSignInSetupError(e)) throw new CloudError('sign-in-setup');
+        throw await toCloudError(e);
+      }
+    },
+
+    async completeOAuthReturn(): Promise<OAuthReturn> {
+      if (!config || !oauthPending.isSet()) return { status: 'none' };
+      const params = readOAuthParams(window.location.href);
+      if (!params.code && !params.errorCode && !params.error) return { status: 'none' }; // the marker is there but this is not the return trip
+      oauthPending.clear();
+      window.history.replaceState(null, '', window.location.pathname); // the code is single-use: never leave it in the address bar
+      if (params.errorCode || params.error) return { status: 'error', kind: classifyOAuthError(params) };
+      try {
+        const sb = await client();
+        const { data, error } = await sb.auth.exchangeCodeForSession(params.code as string);
+        if (error || !data.session) return { status: 'error', kind: 'failed' };
+        return { status: 'signed-in', account: toAccount(data.session.user) };
+      } catch {
+        return { status: 'error', kind: 'failed' };
+      }
+    },
+
+    async signOutAccount() {
+      try {
+        await (await client()).auth.signOut({ scope: 'local' });
       } catch (e) {
         throw await toCloudError(e);
       }

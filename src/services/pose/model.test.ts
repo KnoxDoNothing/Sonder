@@ -73,7 +73,7 @@ describe('downloadPoseModel', () => {
   it('fetches from the official URL and stores the bytes with their source', async () => {
     const seen: string[] = [];
     const st = memStore();
-    await downloadPoseModel({ store: st, fetch: official(zip(800_000), seen) });
+    await downloadPoseModel({ store: st, fetch: official(zip(800_000), seen), sameOriginUrl: null });
     expect(seen).toEqual([OFFICIAL_MODEL_URL]);
     expect(OFFICIAL_MODEL_URL.startsWith('https://storage.googleapis.com/mediapipe-models/')).toBe(true);
     expect(st.data?.length).toBe(800_000);
@@ -81,11 +81,50 @@ describe('downloadPoseModel', () => {
   });
   it('stores nothing when the download is not a model', async () => {
     const st = memStore();
-    expect(await kind(downloadPoseModel({ store: st, fetch: official(new Uint8Array(900_000)) }))).toBe('model-invalid');
-    expect(await kind(downloadPoseModel({ store: st, fetch: official(null) }))).toBe('model-missing');
+    expect(await kind(downloadPoseModel({ store: st, fetch: official(new Uint8Array(900_000)), sameOriginUrl: null }))).toBe('model-invalid');
+    expect(await kind(downloadPoseModel({ store: st, fetch: official(null), sameOriginUrl: null }))).toBe('model-missing');
     expect(st.data).toBeNull();
   });
   it('says so when it could not be kept', async () => {
-    expect(await kind(downloadPoseModel({ store: memStore(null, true), fetch: official(zip(800_000)) }))).toBe('model-missing');
+    expect(await kind(downloadPoseModel({ store: memStore(null, true), fetch: official(zip(800_000)), sameOriginUrl: null }))).toBe('model-missing');
+  });
+  it('tries the app\'s own address first (no cross-origin problem) and only then Google directly', async () => {
+    const seen: string[] = [];
+    const st = memStore();
+    const f = (async (url: RequestInfo | URL) => { seen.push(String(url)); return String(url).startsWith('/') ? new Response(zip(800_000) as unknown as BodyInit, { status: 200 }) : new Response('x', { status: 500 }); }) as unknown as typeof fetch;
+    expect(await downloadPoseModel({ store: st, fetch: f })).toEqual({ from: 'same-origin' });
+    expect(seen).toEqual(['/models/pose_landmarker_lite.task']);
+    expect(st.source).toBe('/models/pose_landmarker_lite.task');
+  });
+  it('falls back to Google when the app\'s own address has no model (an HTML page, a 404)', async () => {
+    const seen: string[] = [];
+    const st = memStore();
+    const f = (async (url: RequestInfo | URL) => {
+      seen.push(String(url));
+      if (String(url).startsWith('/')) return new Response('<html>', { status: 200, headers: { 'content-type': 'text/html' } });
+      return new Response(zip(800_000) as unknown as BodyInit, { status: 200 });
+    }) as unknown as typeof fetch;
+    expect(await downloadPoseModel({ store: st, fetch: f })).toEqual({ from: 'official' });
+    expect(seen).toEqual(['/models/pose_landmarker_lite.task', OFFICIAL_MODEL_URL]);
+    expect(st.source).toBe(OFFICIAL_MODEL_URL);
+  });
+  it('reports a failure of both, storing nothing', async () => {
+    const st = memStore();
+    const f = (async () => { throw new TypeError('blocked by CORS'); }) as unknown as typeof fetch;
+    expect(await kind(downloadPoseModel({ store: st, fetch: f }))).toBe('model-missing');
+    expect(st.data).toBeNull();
+  });
+});
+
+describe('loadPoseModel keeps the shipped file on the device', () => {
+  it('copies it into the store after the first successful load, so a later visit needs no network', async () => {
+    const st = memStore();
+    await loadPoseModel({ store: st, fetch: shipped(zip(700_000)) });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(st.data?.length).toBe(700_000);
+    expect(st.source).toBe('/models/pose_landmarker_lite.task');
+  });
+  it('a store that cannot save does not break loading', async () => {
+    expect((await loadPoseModel({ store: memStore(null, true), fetch: shipped(zip(700_000)) })).length).toBe(700_000);
   });
 });

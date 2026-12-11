@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { CloudError, FunctionHttpError, type BackupInput, type CloudApi, type CloudErrorKind, type InvokeOptions, type ProfileBackup } from '@/types/cloud';
+import { CloudError, FunctionHttpError, type AccountInfo, type BackupInput, type OAuthReturn, type CloudApi, type CloudErrorKind, type InvokeOptions, type ProfileBackup } from '@/types/cloud';
 
 /** In-memory cloud for tests. NOT used by the app. Mirrors the server rules we rely on (idempotent upload, per-user cap, isolation). */
 export class MemoryCloudApi implements CloudApi {
@@ -23,6 +23,26 @@ export class MemoryCloudApi implements CloudApi {
       f.times--;
       throw new CloudError(f.kind);
     }
+  }
+
+  googleEmail: string | null = null;
+  oauthReturn: OAuthReturn = { status: 'none' };
+  signInStarts: { replaceAnonymous: boolean }[] = [];
+  async getAccount(): Promise<AccountInfo | null> {
+    return this.userId ? { userId: this.userId, anonymous: !this.googleEmail, email: this.googleEmail } : null;
+  }
+  async startGoogleSignIn(opts: { replaceAnonymous?: boolean } = {}) {
+    this.maybeFail('signIn');
+    this.signInStarts.push({ replaceAnonymous: !!opts.replaceAnonymous });
+  }
+  async completeOAuthReturn(): Promise<OAuthReturn> {
+    const r = this.oauthReturn;
+    this.oauthReturn = { status: 'none' };
+    return r;
+  }
+  async signOutAccount() {
+    this.googleEmail = null;
+    this.userId = null;
   }
 
   async getIdentity() {

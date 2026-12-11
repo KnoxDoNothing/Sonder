@@ -1,4 +1,5 @@
-import { z } from 'zod';
+//import { z } from 'zod';
+import { z } from "npm:zod";
 import { CORS, createRateLimiter, fail, json } from '../_shared/http.ts';
 import { AiProviderError, type AiProvider, type VisionImage } from './provider.ts';
 import { compareRequestSchema, environmentModelSchema, environmentRequestSchema, liveCompareModelSchema, resultCompareModelSchema, targetRequestSchema, toStrictSchema, type DifferenceModel, type EnvironmentModel, type LiveCompareModel, type ResultCompareModel } from './schemas.ts';
@@ -39,7 +40,9 @@ export interface TargetStore {
 
 export interface AiDeps {
   now(): number;
-  authenticate(authorizationHeader: string | null): Promise<{ userId: string } | null>;
+  authenticate(authorizationHeader: string | null): Promise<{ userId: string; /** An anonymous (guest) identity, not a Google or other account. */ anonymous?: boolean } | null>;
+  /** When true, anonymous identities are refused (403 `sign_in_required`). Anyone can mint anonymous identities for free, so this is the abuse control for a public deployment. */
+  requireSignedIn?: boolean;
   /** Null when no API key is configured: AI routes then answer 503 `ai_not_configured` instead of pretending. */
   provider: AiProvider | null;
   targets: TargetStore | null;
@@ -194,11 +197,13 @@ export function createAiHandler(deps: AiDeps) {
         imageProvider: pr?.generateImage && deps.targets ? pr.imageProviderName ?? pr.name : 'none',
         visionNote: pr && pr.visionEnabled !== false ? pr.visionNote ?? null : null,
         imageNote: pr?.generateImage && deps.targets ? pr.imageNote ?? null : null,
+        requiresSignIn: deps.requireSignedIn === true,
       });
     }
 
     const auth = await deps.authenticate(req.headers.get('authorization')).catch(() => null);
     if (!auth) return fail(401, 'unauthenticated', 'Sign-in required.');
+    if (deps.requireSignedIn && auth.anonymous !== false) return fail(403, 'sign_in_required', 'Sign in with a Google account to use AI.');
 
     try {
       if (req.method !== 'POST') return fail(404, 'not_found', 'Unknown route.');

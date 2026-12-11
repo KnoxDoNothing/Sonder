@@ -163,3 +163,51 @@ test.describe('after saving a photo', () => {
     await expect(page).toHaveURL(/\/plan$/);
   });
 });
+
+test.describe('pose diagnosis and same-origin model', () => {
+  const MODEL_PATH = '**/models/pose_landmarker_lite.task';
+
+  test('Settings diagnosis with no model: says the model is missing and does not pretend the engine ran', async ({ page }) => {
+    await setup(page);
+    await page.goto('/settings');
+    await page.getByTestId('pose-diagnosis-run').click();
+    const steps = page.getByTestId('pose-diagnosis-steps');
+    await expect(steps).toBeVisible();
+    await expect(steps.locator('[data-step="model"]')).toHaveAttribute('data-status', 'fail');
+    await expect(steps.locator('[data-step="model"]')).toContainText('下載姿勢模型');
+    await expect(steps.locator('[data-step="wasm"]')).toHaveAttribute('data-status', 'ok'); // the real MediaPipe .wasm is served by the build
+    await expect(steps.locator('[data-step="engine"]')).toHaveAttribute('data-status', 'skipped');
+  });
+
+  test('a model served at the app\'s own address is used and kept on the device, without ever contacting Google', async ({ page }) => {
+    await setup(page);
+    const google: string[] = [];
+    await page.route(OFFICIAL, (route) => { google.push(route.request().url()); return route.abort(); });
+    await page.route(MODEL_PATH, (route) => route.fulfill({ status: 200, contentType: 'application/octet-stream', body: fakeModel() }));
+    await page.goto('/settings');
+    await page.getByTestId('pose-diagnosis-run').click();
+    const steps = page.getByTestId('pose-diagnosis-steps');
+    await expect(steps.locator('[data-step="model"]')).toHaveAttribute('data-status', 'ok');
+    await expect(steps.locator('[data-step="model"]')).toContainText('從本站取得');
+    // The real MediaPipe runtime now really tries to start with this (fake) model and says so: the failure is reported at the engine step.
+    await expect(steps.locator('[data-step="engine"]')).toHaveAttribute('data-status', 'fail', { timeout: 30_000 });
+    expect(await storedModelSize(page)).toBe(700_000);
+    expect(google).toEqual([]);
+  });
+
+  test('the camera download button uses the app\'s own address before Google', async ({ page }) => {
+    await setup(page);
+    const google: string[] = [];
+    await page.route(OFFICIAL, (route) => { google.push(route.request().url()); return route.abort(); });
+    let own = 0;
+    await page.route(MODEL_PATH, (route) => {
+      own++;
+      // first the page's own start-up check finds nothing; after the button, the app's address "serves" the file
+      return own <= 1 ? route.fulfill({ status: 404, body: 'no' }) : route.fulfill({ status: 200, contentType: 'application/octet-stream', body: fakeModel() });
+    });
+    await toCamera(page);
+    await page.getByRole('button', { name: /下載姿勢模型/ }).click();
+    await expect.poll(() => storedModelSize(page)).toBe(700_000);
+    expect(google).toEqual([]);
+  });
+});

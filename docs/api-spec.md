@@ -21,12 +21,12 @@ Source: `supabase/functions/ai/` (`handler.ts` pure and unit-tested; `provider.t
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /ai/status` | **Public, no auth, no data.** `{ provider, vision, imageGeneration, imageProvider, visionNote, imageNote }`. `provider` = who answers vision (`openai` / `gemini` / `mock` / `none`), `imageProvider` = who draws (`cloudflare` / `gemini` / `openai` / `mock` / `none`); the notes are the server's own words about what the provider does with data |
+| `GET /ai/status` | **Public, no auth, no data.** `{ provider, vision, imageGeneration, imageProvider, visionNote, imageNote, requiresSignIn }`. `provider` = who answers vision (`openai` / `gemini` / `mock` / `none`), `imageProvider` = who draws (`cloudflare` / `gemini` / `openai` / `mock` / `none`); the notes are the server's own words about what the provider does with data |
 | `POST /ai/environment/analyze` | One picture → scene guess, light direction/quality, clutter, suggested shot type, with confidence |
 | `POST /ai/compare` | `mode: "live"`: target + current frame → at most 2 short commands. `mode: "result"`: target + photo → up to 3 differences, `verdict` save / retouch / retake / unclear, retouch suggestions, next-shot advice |
 | `POST /ai/target` | `{ attrs }` (closed vocabulary codes only) → `{ status: "ready", url }`, `{ status: "generating" }` (client polls) or an error. Shared cache, daily cap, per-user hourly limit (default 40, enough for one batch of a 10-task plan) |
 
-Errors: 400 invalid, 401, 413, 429 `rate_limited`/`daily_cap`/`ai_quota` (the provider's own free allowance is used up), 502 provider failure (message is only a kind such as `timeout`, never an upstream message), 503 `ai_not_configured` / `image_generation_unavailable`.
+Errors: 400 invalid, 401, 403 `sign_in_required` (only when the operator sets `AI_REQUIRE_SIGN_IN=true`), 413, 429 `rate_limited`/`daily_cap`/`ai_quota` (the provider's own free allowance is used up), 502 provider failure (message is only a kind such as `timeout`, never an upstream message), 503 `ai_not_configured` / `image_generation_unavailable`.
 
 The earlier plan for `/coach/plan` and `/coach/next` was dropped: the target-photo comparison replaces it.
 

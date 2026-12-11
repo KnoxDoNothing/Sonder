@@ -31,7 +31,7 @@ async function runtime() {
   }
 }
 
-async function create(runningMode: 'VIDEO' | 'IMAGE') {
+async function createWithDelegate(runningMode: 'VIDEO' | 'IMAGE') {
   const { tasks, fileset, model } = await runtime();
   const make = (delegate: 'GPU' | 'CPU') =>
     tasks.PoseLandmarker.createFromOptions(fileset, {
@@ -43,13 +43,37 @@ async function create(runningMode: 'VIDEO' | 'IMAGE') {
       minTrackingConfidence: 0.5,
     });
   try {
-    return await make('GPU');
+    return { lm: await make('GPU'), delegate: 'GPU' as const };
   } catch {
     try {
-      return await make('CPU'); // some iOS/WebGL setups cannot run the GPU delegate
+      return { lm: await make('CPU'), delegate: 'CPU' as const }; // some iOS/WebGL setups cannot run the GPU delegate
     } catch {
       throw new PoseModelError('runtime-failed');
     }
+  }
+}
+
+async function create(runningMode: 'VIDEO' | 'IMAGE') {
+  return (await createWithDelegate(runningMode)).lm;
+}
+
+/**
+ * Starts the real MediaPipe engine and runs one inference on a blank picture. Used by the diagnosis screen: it proves the model,
+ * the WASM runtime and the delegate all work on THIS device. (A blank picture has no person, so "nothing found" is the right answer.)
+ */
+export async function selfTestEngine(): Promise<{ delegate: 'GPU' | 'CPU'; startMs: number; inferMs: number; found: boolean }> {
+  const t0 = performance.now();
+  const { lm, delegate } = await createWithDelegate('IMAGE');
+  const t1 = performance.now();
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (ctx) { ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, 256, 256); }
+    const r = lm.detect(canvas);
+    return { delegate, startMs: Math.round(t1 - t0), inferMs: Math.round(performance.now() - t1), found: !!r.landmarks?.[0] };
+  } finally {
+    lm.close();
   }
 }
 

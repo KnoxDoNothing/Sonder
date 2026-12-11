@@ -40,6 +40,20 @@ export class CloudService {
     return this.api;
   }
 
+  getAccount() {
+    return this.api.getAccount();
+  }
+  startGoogleSignIn(opts?: { replaceAnonymous?: boolean }) {
+    if (!this.api.configured) return Promise.reject(new CloudError('not-configured'));
+    return this.api.startGoogleSignIn(opts);
+  }
+  completeOAuthReturn() {
+    return this.api.configured ? this.api.completeOAuthReturn() : Promise.resolve({ status: 'none' } as const);
+  }
+  signOutAccount() {
+    return this.api.signOutAccount();
+  }
+
   /** Step 1 after the user agrees: create the anonymous identity. The caller records consent only if this succeeds. */
   async enable(): Promise<{ userId: string }> {
     if (!this.api.configured) throw new CloudError('not-configured');

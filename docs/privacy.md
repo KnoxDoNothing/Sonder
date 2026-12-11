@@ -1,6 +1,9 @@
 # Privacy
 
-## Phase 5 additions (current)
+## Google sign-in
+Optional, started only by the person's own button press (with a dialog first). The browser goes to Google's sign-in page through Supabase Auth; the project receives the Google account's name and email (Supabase keeps them in its Auth user record). The app never receives a Google password or token for Google's own services and asks for no Gmail, Drive or other scopes. An anonymous identity is upgraded in place, so earlier backups stay attached. Signing out drops only the local session; deleting all cloud data deletes the account's data and its Auth user as before. A guest never causes a request to Google or Supabase by merely opening the account box.
+
+## Phase 5 additions
 - **Two kinds of AI traffic, two providers.** *Vision* receives the person's pictures (only after the confirm dialog shows the exact picture): OpenAI or Gemini, whichever the server operator configured. *Picture drawing* receives only text built from pose codes: Cloudflare Workers AI (free), or Gemini (paid) or OpenAI. The server reports which one is active (`GET /ai/status`) and the confirm dialog and the sample-photos page show it in the server's own words.
 - **Gemini free tier:** Google's terms say content sent through the free tier may be used to improve its products and reviewed by humans. The dialog says so when the server runs Gemini free. Do not use it for photos you would not want read. Paid Gemini and OpenAI API are described differently by their providers; check their current terms.
 - **Environment analysis** (`/environment`): one shrunk JPEG (no EXIF) of the place, sent only after the confirm dialog; the result is kept in memory only and is gone on reload; the photo itself is not stored on the device or the server by the app.
